@@ -1,0 +1,12 @@
+.{
+    .name = .zose,
+    .version = "0.0.1",
+    .fingerprint = 0x5f87ac1be5f9d0c3,
+    .minimum_zig_version = "0.16.0",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "tests",
+    },
+}
