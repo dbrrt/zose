@@ -1,0 +1,16 @@
+{
+  "PBES2-HS256+A128KW": {
+    "alg": "PBES2-HS256+A128KW",
+    "enc": "A128GCM",
+    "password": "correct horse battery staple",
+    "plaintext": "PBES2 zose JWE interop message",
+    "jwe": "eyJhbGciOiJQQkVTMi1IUzI1NitBMTI4S1ciLCJlbmMiOiJBMTI4R0NNIiwicDJjIjoyMDQ4LCJwMnMiOiJIRUlKbldSUXJ0OEdTUzdSTW1jeDJ3In0.80j-0lFA8zkfKjRqfxolfr6lZjoKZYkr.8mjTH3QongN7sM4Z.1Z2N1OuGicOUUu8ThpLKM71gWCv1btR_hA6_6O1t.RlEiRr3MRQ24bikCTssx-w"
+  },
+  "PBES2-HS512+A256KW": {
+    "alg": "PBES2-HS512+A256KW",
+    "enc": "A256GCM",
+    "password": "correct horse battery staple",
+    "plaintext": "PBES2 zose JWE interop message",
+    "jwe": "eyJhbGciOiJQQkVTMi1IUzUxMitBMjU2S1ciLCJlbmMiOiJBMjU2R0NNIiwicDJjIjoyMDQ4LCJwMnMiOiJrb0FKZExFbVFXQmdpamsta2VIclB3In0.eAXiwpUeFE0uMcCXcbDetW_D59S4oew1oztiKdOnVfqzp7MKr2Gc4A.ft9HzGJw3jM5ALD-.rvddH1vqmpn54e6vRekQAHclK_OfFuccwKGf4XzP.vAGW2Yw6OXWS9ff6UDINBg"
+  }
+}

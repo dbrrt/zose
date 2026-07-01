@@ -1,0 +1,16 @@
+{
+  "A128GCMKW": {
+    "alg": "A128GCMKW",
+    "enc": "A128GCM",
+    "key": "vsN4TkWHOQr0qYLmUj3doQ",
+    "plaintext": "A*GCMKW zose JWE interop message",
+    "jwe": "eyJhbGciOiJBMTI4R0NNS1ciLCJlbmMiOiJBMTI4R0NNIiwiaXYiOiJOTlB1Umt1ZlVFUUgzS1VoIiwidGFnIjoiWFRmVVJFbHk5V1h5c243NWR3QVhpdyJ9.NJELCwUjfFERi19IdXJ6JQ.qAwwQVk7jSxVB7Ds.f5-BEpxjhRzL_pLSATkYh-TKH2G1qNu-kZTKTTFrxow.NCM_6uuWhFnL6Pf0MK16uA"
+  },
+  "A256GCMKW": {
+    "alg": "A256GCMKW",
+    "enc": "A256GCM",
+    "key": "bErzArDINI9KYfczt7yVpLj85d7R_mIuWDz-7lhgKTA",
+    "plaintext": "A*GCMKW zose JWE interop message",
+    "jwe": "eyJhbGciOiJBMjU2R0NNS1ciLCJlbmMiOiJBMjU2R0NNIiwiaXYiOiJobk15OXB1SjZwVmtxWjZKIiwidGFnIjoiU0ZJU0dRZ2ZnTnM5MzFCZjNrdUx1USJ9.QMT3mZZLXOF0AxcgwxJEEqGEtZD4RvVWvJ47tVOQKTk.-NPRtWDSQzOOG6iy.a-ehU8QOjKruvPyPFFXAeEdPeKm4bqHhw09CVPJW020.2p1cSPeygY7J-U4qHyPQlQ"
+  }
+}

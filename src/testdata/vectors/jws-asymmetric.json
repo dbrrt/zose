@@ -1,0 +1,80 @@
+{
+  "ES256": {
+    "alg": "ES256",
+    "payload": "{\"sub\":\"1234567890\",\"name\":\"Zose\",\"admin\":true}",
+    "publicJwk": {
+      "kty": "EC",
+      "x": "F3U_7t5c_4wYp39wXsi5jliO1FxOqsF7ma3kiFG1rXY",
+      "y": "yf8Ljec2zHQXDmMsgNBDvsC2jEaxm1SawapB5Wtz1bE",
+      "crv": "P-256",
+      "alg": "ES256"
+    },
+    "privateJwk": {
+      "kty": "EC",
+      "x": "F3U_7t5c_4wYp39wXsi5jliO1FxOqsF7ma3kiFG1rXY",
+      "y": "yf8Ljec2zHQXDmMsgNBDvsC2jEaxm1SawapB5Wtz1bE",
+      "crv": "P-256",
+      "d": "ctFM0gVCqL9V8Dtrzia9MCT4I4hTZ6_B3yIJ4ozY0Q8",
+      "alg": "ES256"
+    },
+    "compactJws": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6Ilpvc2UiLCJhZG1pbiI6dHJ1ZX0.jcyOtd7oDlEwHAC1fp6p3v3vFwl9TmQ0VwK2e4Hx-oGbPd99X0RiTyLRmebxFJ6tj9cpaSHbgQBHN4XcrJE3NA"
+  },
+  "ES384": {
+    "alg": "ES384",
+    "payload": "{\"sub\":\"1234567890\",\"name\":\"Zose\",\"admin\":true}",
+    "publicJwk": {
+      "kty": "EC",
+      "x": "Um5gPtSkdjlR3gWd7oiC6qDb8tFMx9P4Up0Jv6QVgir-VfGgT2u0l9IoS-bgdHkE",
+      "y": "UOslvPpylCuu13_0jpmoVbB--5R5R-ogybzp0Ww6sqRCUI-OylQcPtWvS9RyathZ",
+      "crv": "P-384",
+      "alg": "ES384"
+    },
+    "privateJwk": {
+      "kty": "EC",
+      "x": "Um5gPtSkdjlR3gWd7oiC6qDb8tFMx9P4Up0Jv6QVgir-VfGgT2u0l9IoS-bgdHkE",
+      "y": "UOslvPpylCuu13_0jpmoVbB--5R5R-ogybzp0Ww6sqRCUI-OylQcPtWvS9RyathZ",
+      "crv": "P-384",
+      "d": "3dkpZ1Acm5Aya7TL4jkeJcZSTFwksEqI-MZUSrA--Sl0Zb9g0oQm3qOsLu7EIYdQ",
+      "alg": "ES384"
+    },
+    "compactJws": "eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6Ilpvc2UiLCJhZG1pbiI6dHJ1ZX0.CeQo2B8RH6N39nU655G3RfXmXRV3fceWFAdHZtshEvzpRm7igBVqjmTnpa1SJ6beVtRNtabciRTxg4lcbOA5FAc20BGK8VGhwCRJjOndxwAkxTWzlE57RcMRFGkCHmsF"
+  },
+  "EdDSA": {
+    "alg": "EdDSA",
+    "payload": "{\"sub\":\"1234567890\",\"name\":\"Zose\",\"admin\":true}",
+    "publicJwk": {
+      "crv": "Ed25519",
+      "x": "gb9497kQGJgAPBsCdXCmNZ6ISWrAW1g22CZhIgUumkM",
+      "kty": "OKP",
+      "alg": "EdDSA"
+    },
+    "privateJwk": {
+      "crv": "Ed25519",
+      "d": "rArFARh9tWZzM68hrfMEcTV3YLQ8Tjl0ZGq0GzkNcRI",
+      "x": "gb9497kQGJgAPBsCdXCmNZ6ISWrAW1g22CZhIgUumkM",
+      "kty": "OKP",
+      "alg": "EdDSA"
+    },
+    "compactJws": "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6Ilpvc2UiLCJhZG1pbiI6dHJ1ZX0.huNaucv996ANYOtRegZLmRNt3Mlnah7Fpu9K70mmdHCLu1VtKVhIi9sIIuHuOBApMwLv8Vt-h0gwEiUlu8qKCQ"
+  },
+  "ES256K": {
+    "alg": "ES256K",
+    "payload": "{\"sub\":\"1234567890\",\"name\":\"Zose\",\"admin\":true}",
+    "publicJwk": {
+      "kty": "EC",
+      "x": "LQrqPtF3rjeZ54PtQHe8UbWPrQOSfFo3CO8afm9DuPE",
+      "y": "9SoVrtL82wyqnsOIdLVYtF4YY98HwZXqs84_3z7C_kA",
+      "crv": "secp256k1",
+      "alg": "ES256K"
+    },
+    "privateJwk": {
+      "kty": "EC",
+      "x": "LQrqPtF3rjeZ54PtQHe8UbWPrQOSfFo3CO8afm9DuPE",
+      "y": "9SoVrtL82wyqnsOIdLVYtF4YY98HwZXqs84_3z7C_kA",
+      "crv": "secp256k1",
+      "d": "pOHLCxwPpTIzwGZkcwWSYCQS5lo-m1ZtZAKkcFUboJE",
+      "alg": "ES256K"
+    },
+    "compactJws": "eyJhbGciOiJFUzI1NksifQ.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6Ilpvc2UiLCJhZG1pbiI6dHJ1ZX0.VLxKSOMh2XO6UlSmhomllV4H93gQsPH3Ba4CLmXUXiIFTrMjWu304KThRMEvvhpOK76XqzgCPp_Grfi30Mdcmg"
+  }
+}

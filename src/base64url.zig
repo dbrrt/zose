@@ -31,6 +31,17 @@ pub fn decodeAlloc(allocator: std.mem.Allocator, source: []const u8) ![]u8 {
     return dest;
 }
 
+/// Decodes into a fixed-size array, erroring if the decoded length doesn't match exactly.
+/// Used for JWK/JWS fields whose byte length is fixed by the algorithm (EC coordinates,
+/// Ed25519 keys, HMAC signatures).
+pub fn decodeFixed(comptime len: usize, source: []const u8) ![len]u8 {
+    const actual_len = try decodedLen(source);
+    if (actual_len != len) return error.InvalidLength;
+    var dest: [len]u8 = undefined;
+    try decode(&dest, source);
+    return dest;
+}
+
 test "round trip" {
     const allocator = std.testing.allocator;
     const input = "Hello, JOSE!";
