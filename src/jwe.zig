@@ -9,6 +9,9 @@ const ecdh = @import("crypto/ecdh.zig");
 const aes_cbc = @import("crypto/aes_cbc.zig");
 const rsa = @import("crypto/rsa.zig");
 const pbes2 = @import("crypto/pbes2.zig");
+const aes192 = @import("crypto/aes192.zig");
+const aes192_gcm = @import("crypto/aes192_gcm.zig");
+const x448 = @import("crypto/x448.zig");
 
 const JweHeader = struct {
     alg: []const u8,
@@ -81,14 +84,15 @@ fn parseCompact(allocator: std.mem.Allocator, jwe: []const u8) !CompactParts {
 fn GcmScheme(comptime enc: jwa.ContentEncryptionAlg) type {
     return switch (enc) {
         .A128GCM => std.crypto.aead.aes_gcm.Aes128Gcm,
+        .A192GCM => aes192_gcm.Aes192Gcm,
         .A256GCM => std.crypto.aead.aes_gcm.Aes256Gcm,
-        else => @compileError("GcmScheme only supports A128GCM/A256GCM"),
+        else => @compileError("GcmScheme only supports A128GCM/A192GCM/A256GCM"),
     };
 }
 
 fn isCbcHmac(comptime enc: jwa.ContentEncryptionAlg) bool {
     return switch (enc) {
-        .@"A128CBC-HS256", .@"A256CBC-HS512" => true,
+        .@"A128CBC-HS256", .@"A192CBC-HS384", .@"A256CBC-HS512" => true,
         else => false,
     };
 }
@@ -96,16 +100,18 @@ fn isCbcHmac(comptime enc: jwa.ContentEncryptionAlg) bool {
 fn CbcBlockCipher(comptime enc: jwa.ContentEncryptionAlg) type {
     return switch (enc) {
         .@"A128CBC-HS256" => std.crypto.core.aes.Aes128,
+        .@"A192CBC-HS384" => aes192.Aes192,
         .@"A256CBC-HS512" => std.crypto.core.aes.Aes256,
-        else => @compileError("CbcBlockCipher only supports A128CBC-HS256/A256CBC-HS512"),
+        else => @compileError("CbcBlockCipher only supports A128CBC-HS256/A192CBC-HS384/A256CBC-HS512"),
     };
 }
 
 fn CbcHmac(comptime enc: jwa.ContentEncryptionAlg) type {
     return switch (enc) {
         .@"A128CBC-HS256" => std.crypto.auth.hmac.sha2.HmacSha256,
+        .@"A192CBC-HS384" => std.crypto.auth.hmac.sha2.HmacSha384,
         .@"A256CBC-HS512" => std.crypto.auth.hmac.sha2.HmacSha512,
-        else => @compileError("CbcHmac only supports A128CBC-HS256/A256CBC-HS512"),
+        else => @compileError("CbcHmac only supports A128CBC-HS256/A192CBC-HS384/A256CBC-HS512"),
     };
 }
 
@@ -113,33 +119,29 @@ fn CbcHmac(comptime enc: jwa.ContentEncryptionAlg) type {
 /// (each exactly half), per RFC 7518 SS5.2.2.1.
 fn cekLen(comptime enc: jwa.ContentEncryptionAlg) usize {
     return switch (enc) {
-        .A128GCM, .A256GCM => GcmScheme(enc).key_length,
-        .@"A128CBC-HS256", .@"A256CBC-HS512" => 2 * (CbcBlockCipher(enc).key_bits / 8),
-        else => @compileError("cekLen does not support this enc"),
+        .A128GCM, .A192GCM, .A256GCM => GcmScheme(enc).key_length,
+        .@"A128CBC-HS256", .@"A192CBC-HS384", .@"A256CBC-HS512" => 2 * (CbcBlockCipher(enc).key_bits / 8),
     };
 }
 
 fn ivLen(comptime enc: jwa.ContentEncryptionAlg) usize {
     return switch (enc) {
-        .A128GCM, .A256GCM => GcmScheme(enc).nonce_length,
-        .@"A128CBC-HS256", .@"A256CBC-HS512" => 16,
-        else => @compileError("ivLen does not support this enc"),
+        .A128GCM, .A192GCM, .A256GCM => GcmScheme(enc).nonce_length,
+        .@"A128CBC-HS256", .@"A192CBC-HS384", .@"A256CBC-HS512" => 16,
     };
 }
 
 fn tagLen(comptime enc: jwa.ContentEncryptionAlg) usize {
     return switch (enc) {
-        .A128GCM, .A256GCM => GcmScheme(enc).tag_length,
-        .@"A128CBC-HS256", .@"A256CBC-HS512" => CbcBlockCipher(enc).key_bits / 8,
-        else => @compileError("tagLen does not support this enc"),
+        .A128GCM, .A192GCM, .A256GCM => GcmScheme(enc).tag_length,
+        .@"A128CBC-HS256", .@"A192CBC-HS384", .@"A256CBC-HS512" => CbcBlockCipher(enc).key_bits / 8,
     };
 }
 
 fn ciphertextLen(comptime enc: jwa.ContentEncryptionAlg, plaintext_len: usize) usize {
     return switch (enc) {
-        .A128GCM, .A256GCM => plaintext_len,
-        .@"A128CBC-HS256", .@"A256CBC-HS512" => aes_cbc.paddedLen(plaintext_len),
-        else => @compileError("ciphertextLen does not support this enc"),
+        .A128GCM, .A192GCM, .A256GCM => plaintext_len,
+        .@"A128CBC-HS256", .@"A192CBC-HS384", .@"A256CBC-HS512" => aes_cbc.paddedLen(plaintext_len),
     };
 }
 
@@ -270,8 +272,9 @@ pub fn decryptCompactDir(
 fn KwBlockCipher(comptime kw_alg: jwa.KeyManagementAlg) type {
     return switch (kw_alg) {
         .@"A128KW" => std.crypto.core.aes.Aes128,
+        .@"A192KW" => aes192.Aes192,
         .@"A256KW" => std.crypto.core.aes.Aes256,
-        else => @compileError("KwBlockCipher only supports A128KW/A256KW"),
+        else => @compileError("KwBlockCipher only supports A128KW/A192KW/A256KW"),
     };
 }
 
@@ -379,8 +382,9 @@ pub fn decryptCompactRsa(
 fn GcmKwScheme(comptime alg: jwa.KeyManagementAlg) type {
     return switch (alg) {
         .@"A128GCMKW" => std.crypto.aead.aes_gcm.Aes128Gcm,
+        .@"A192GCMKW" => aes192_gcm.Aes192Gcm,
         .@"A256GCMKW" => std.crypto.aead.aes_gcm.Aes256Gcm,
-        else => @compileError("GcmKwScheme only supports A128GCMKW/A256GCMKW"),
+        else => @compileError("GcmKwScheme only supports A128GCMKW/A192GCMKW/A256GCMKW"),
     };
 }
 
@@ -448,16 +452,18 @@ pub fn decryptCompactGcmKw(
 fn Pbes2Hmac(comptime alg: jwa.KeyManagementAlg) type {
     return switch (alg) {
         .@"PBES2-HS256+A128KW" => std.crypto.auth.hmac.sha2.HmacSha256,
+        .@"PBES2-HS384+A192KW" => std.crypto.auth.hmac.sha2.HmacSha384,
         .@"PBES2-HS512+A256KW" => std.crypto.auth.hmac.sha2.HmacSha512,
-        else => @compileError("Pbes2Hmac only supports PBES2-HS256+A128KW/PBES2-HS512+A256KW (PBES2-HS384+A192KW needs AES-192, a tracked gap)"),
+        else => @compileError("Pbes2Hmac only supports PBES2-HS256+A128KW/PBES2-HS384+A192KW/PBES2-HS512+A256KW"),
     };
 }
 
 fn Pbes2KwAlg(comptime alg: jwa.KeyManagementAlg) jwa.KeyManagementAlg {
     return switch (alg) {
         .@"PBES2-HS256+A128KW" => .@"A128KW",
+        .@"PBES2-HS384+A192KW" => .@"A192KW",
         .@"PBES2-HS512+A256KW" => .@"A256KW",
-        else => @compileError("Pbes2KwAlg only supports PBES2-HS256+A128KW/PBES2-HS512+A256KW"),
+        else => @compileError("Pbes2KwAlg only supports PBES2-HS256+A128KW/PBES2-HS384+A192KW/PBES2-HS512+A256KW"),
     };
 }
 
@@ -524,20 +530,21 @@ pub fn decryptCompactPbes2(
 }
 
 /// ECDH curve identification shared by the ECDH-ES encrypt/decrypt paths.
-pub const EcdhCurve = enum { P256, P384, X25519 };
+pub const EcdhCurve = enum { P256, P384, X25519, X448 };
 
 fn ecdhCurveJwkCrv(curve: EcdhCurve) []const u8 {
     return switch (curve) {
         .P256 => "P-256",
         .P384 => "P-384",
         .X25519 => "X25519",
+        .X448 => "X448",
     };
 }
 
 fn ecdhCurveKty(curve: EcdhCurve) []const u8 {
     return switch (curve) {
         .P256, .P384 => "EC",
-        .X25519 => "OKP",
+        .X25519, .X448 => "OKP",
     };
 }
 
@@ -569,6 +576,14 @@ fn sharedSecretAlloc(allocator: std.mem.Allocator, curve: EcdhCurve, d_bytes: []
             var d: [32]u8 = undefined;
             @memcpy(&d, d_bytes);
             const z = ecdh.x25519SharedSecret(d, peer_x) catch return errors.JWKError.JWKInvalid;
+            break :blk allocator.dupe(u8, &z);
+        },
+        .X448 => blk: {
+            if (d_bytes.len != x448.field_len) return errors.JWKError.JWKInvalid;
+            const peer_x = try jwk.okpPublicKeyBytes(x448.field_len, peer_jwk);
+            var d: [x448.field_len]u8 = undefined;
+            @memcpy(&d, d_bytes);
+            const z = x448.scalarmult(d, peer_x);
             break :blk allocator.dupe(u8, &z);
         },
     };
@@ -605,6 +620,15 @@ fn generateEphemeral(allocator: std.mem.Allocator, io: std.Io, curve: EcdhCurve)
             defer allocator.free(x_b64);
             const public_jwk_json = try std.fmt.allocPrint(allocator, "{{\"kty\":\"OKP\",\"crv\":\"X25519\",\"x\":\"{s}\"}}", .{x_b64});
             return .{ .d = try allocator.dupe(u8, &kp.secret_key), .public_jwk_json = public_jwk_json };
+        },
+        .X448 => {
+            var d: [x448.field_len]u8 = undefined;
+            std.Io.random(io, &d);
+            const pub_key = x448.publicKeyFromScalar(d);
+            const x_b64 = try base64url.encodeAlloc(allocator, &pub_key);
+            defer allocator.free(x_b64);
+            const public_jwk_json = try std.fmt.allocPrint(allocator, "{{\"kty\":\"OKP\",\"crv\":\"X448\",\"x\":\"{s}\"}}", .{x_b64});
+            return .{ .d = try allocator.dupe(u8, &d), .public_jwk_json = public_jwk_json };
         },
     }
 }
@@ -1014,6 +1038,14 @@ test "ECDH-ES (X25519) + A256GCM round trip" {
     try ecdhEsRoundTrip(.A256GCM, .X25519);
 }
 
+test "ECDH-ES (X448) + A256GCM round trip" {
+    // jose itself doesn't support X448 (only P-256/P-384/P-521/X25519 for ECDH-ES -
+    // confirmed via its own error message), so there's no jose fixture to check against
+    // here; X448's underlying scalarmult is cross-validated against a real node:crypto
+    // X448 key pair in crypto/x448.zig. This exercises the JWE-level wiring.
+    try ecdhEsRoundTrip(.A256GCM, .X448);
+}
+
 fn ecdhEsKwRoundTrip(comptime enc: jwa.ContentEncryptionAlg, comptime kw_alg: jwa.KeyManagementAlg, curve: EcdhCurve) !void {
     const allocator = std.testing.allocator;
     const io = std.testing.io;
@@ -1172,6 +1204,90 @@ test "interop: decrypt jose-produced A128GCMKW/A256GCMKW tokens, and round-trip 
         const own_jwe = try encryptCompactGcmKw(allocator, .A256GCM, .@"A256GCMKW", io, key, "", fx.plaintext);
         defer allocator.free(own_jwe);
         const own_pt = try decryptCompactGcmKw(allocator, .A256GCM, .@"A256GCMKW", key, own_jwe);
+        defer allocator.free(own_pt);
+        try std.testing.expectEqualStrings(fx.plaintext, own_pt);
+    }
+}
+
+const A192SymmetricFixture = struct { alg: []const u8, enc: []const u8, key: []const u8, plaintext: []const u8, jwe: []const u8 };
+const A192Pbes2Fixture = struct { alg: []const u8, enc: []const u8, password: []const u8, plaintext: []const u8, jwe: []const u8 };
+const A192Fixtures = struct {
+    dir_A192GCM: A192SymmetricFixture,
+    A192KW_A128GCM: A192SymmetricFixture,
+    dir_A192CBC_HS384: A192SymmetricFixture,
+    A192GCMKW_A128GCM: A192SymmetricFixture,
+    @"PBES2-HS384+A192KW": A192Pbes2Fixture,
+};
+const a192_fixtures_json = @embedFile("testdata/vectors/a192.json");
+
+test "interop: decrypt jose-produced AES-192 tokens (dir/A192KW/A192CBC-HS384/A192GCMKW/PBES2-HS384+A192KW), and round-trip our own" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    const parsed = try std.json.parseFromSlice(A192Fixtures, allocator, a192_fixtures_json, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    const f = parsed.value;
+
+    {
+        const fx = f.dir_A192GCM;
+        const key = try base64url.decodeFixed(24, fx.key);
+        const pt = try decryptCompactDir(allocator, .A192GCM, key, fx.jwe);
+        defer allocator.free(pt);
+        try std.testing.expectEqualStrings(fx.plaintext, pt);
+
+        const own_jwe = try encryptCompactDir(allocator, .A192GCM, io, key, "{\"alg\":\"dir\",\"enc\":\"A192GCM\"}", fx.plaintext);
+        defer allocator.free(own_jwe);
+        const own_pt = try decryptCompactDir(allocator, .A192GCM, key, own_jwe);
+        defer allocator.free(own_pt);
+        try std.testing.expectEqualStrings(fx.plaintext, own_pt);
+    }
+    {
+        const fx = f.A192KW_A128GCM;
+        const key = try base64url.decodeFixed(24, fx.key);
+        const pt = try decryptCompactKw(allocator, .A128GCM, .@"A192KW", key, fx.jwe);
+        defer allocator.free(pt);
+        try std.testing.expectEqualStrings(fx.plaintext, pt);
+
+        const own_jwe = try encryptCompactKw(allocator, .A128GCM, .@"A192KW", io, key, "{\"alg\":\"A192KW\",\"enc\":\"A128GCM\"}", fx.plaintext);
+        defer allocator.free(own_jwe);
+        const own_pt = try decryptCompactKw(allocator, .A128GCM, .@"A192KW", key, own_jwe);
+        defer allocator.free(own_pt);
+        try std.testing.expectEqualStrings(fx.plaintext, own_pt);
+    }
+    {
+        const fx = f.dir_A192CBC_HS384;
+        const key = try base64url.decodeFixed(48, fx.key);
+        const pt = try decryptCompactDir(allocator, .@"A192CBC-HS384", key, fx.jwe);
+        defer allocator.free(pt);
+        try std.testing.expectEqualStrings(fx.plaintext, pt);
+
+        const own_jwe = try encryptCompactDir(allocator, .@"A192CBC-HS384", io, key, "{\"alg\":\"dir\",\"enc\":\"A192CBC-HS384\"}", fx.plaintext);
+        defer allocator.free(own_jwe);
+        const own_pt = try decryptCompactDir(allocator, .@"A192CBC-HS384", key, own_jwe);
+        defer allocator.free(own_pt);
+        try std.testing.expectEqualStrings(fx.plaintext, own_pt);
+    }
+    {
+        const fx = f.A192GCMKW_A128GCM;
+        const key = try base64url.decodeFixed(24, fx.key);
+        const pt = try decryptCompactGcmKw(allocator, .A128GCM, .@"A192GCMKW", key, fx.jwe);
+        defer allocator.free(pt);
+        try std.testing.expectEqualStrings(fx.plaintext, pt);
+
+        const own_jwe = try encryptCompactGcmKw(allocator, .A128GCM, .@"A192GCMKW", io, key, "", fx.plaintext);
+        defer allocator.free(own_jwe);
+        const own_pt = try decryptCompactGcmKw(allocator, .A128GCM, .@"A192GCMKW", key, own_jwe);
+        defer allocator.free(own_pt);
+        try std.testing.expectEqualStrings(fx.plaintext, own_pt);
+    }
+    {
+        const fx = f.@"PBES2-HS384+A192KW";
+        const pt = try decryptCompactPbes2(allocator, .A192GCM, .@"PBES2-HS384+A192KW", fx.password, fx.jwe);
+        defer allocator.free(pt);
+        try std.testing.expectEqualStrings(fx.plaintext, pt);
+
+        const own_jwe = try encryptCompactPbes2(allocator, .A192GCM, .@"PBES2-HS384+A192KW", io, fx.password, "", fx.plaintext);
+        defer allocator.free(own_jwe);
+        const own_pt = try decryptCompactPbes2(allocator, .A192GCM, .@"PBES2-HS384+A192KW", fx.password, own_jwe);
         defer allocator.free(own_pt);
         try std.testing.expectEqualStrings(fx.plaintext, own_pt);
     }

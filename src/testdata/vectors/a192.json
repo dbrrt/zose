@@ -1,0 +1,37 @@
+{
+  "dir_A192GCM": {
+    "alg": "dir",
+    "enc": "A192GCM",
+    "key": "eV2Ff_z3riNj3zP9MmY94XwWiDPX7zT5",
+    "plaintext": "AES-192 zose JWE interop message",
+    "jwe": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTkyR0NNIn0..f9ELaoCxQJN_jIzH.dDiR2Awqzq6M-soZllKMheIHEnq60PcqwWJP2ZqgsDo.Y7aHx4kxQAI8_FIdAuiKbA"
+  },
+  "A192KW_A128GCM": {
+    "alg": "A192KW",
+    "enc": "A128GCM",
+    "key": "I9P0KotkEb4QDI-i9A89wjZto5fUY8NU",
+    "plaintext": "AES-192 zose JWE interop message",
+    "jwe": "eyJhbGciOiJBMTkyS1ciLCJlbmMiOiJBMTI4R0NNIn0.h3LZH4SN9fzDFFP6nFt7l2RFASOFMKNE.O_m9sxF4B_jf7xIm.Q42CYYYDjvE2GgldWTchV3PA6HXWV8BRREVaZknF7Dk.K2vauHnXRKDzZsfhTqp64A"
+  },
+  "dir_A192CBC_HS384": {
+    "alg": "dir",
+    "enc": "A192CBC-HS384",
+    "key": "ZxssHjUwR4jLCtGYRgW6UeSePgQ-7gWpWHqkPazLuXSk4WowldFsF48t7msUTqUl",
+    "plaintext": "AES-192 zose JWE interop message",
+    "jwe": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTkyQ0JDLUhTMzg0In0..AN2swYJTbmMuRBHLn5WJNg.HZPVcO5f_H2-o5ZnGTcR4z5LnWvp778Ec6N-IY7DncJyCm_DybeF3WdaBgXVchN4.jP7tvAX7AK7db_IQiIilzkslXNqceyTm"
+  },
+  "A192GCMKW_A128GCM": {
+    "alg": "A192GCMKW",
+    "enc": "A128GCM",
+    "key": "bRTbJcOBzRwV4ZV0atSHcvKjPGwa8gXo",
+    "plaintext": "AES-192 zose JWE interop message",
+    "jwe": "eyJhbGciOiJBMTkyR0NNS1ciLCJlbmMiOiJBMTI4R0NNIiwiaXYiOiIzcS1XUHIyY2RMX1doVk80IiwidGFnIjoidU5qWDY2NG9Ra0NvSm4tUy16YTRVZyJ9.ZU3fxVfwWM2XmtKrEgSo3g.4zqmDB5ubA2gyR8y.av5txa3DDnfjDMMst5OygmY-Kakiachae6-SFPKLhzI.htZKiOt1n7_qlBq8fLkM8A"
+  },
+  "PBES2-HS384+A192KW": {
+    "alg": "PBES2-HS384+A192KW",
+    "enc": "A192GCM",
+    "password": "correct horse battery staple A192",
+    "plaintext": "AES-192 zose JWE interop message",
+    "jwe": "eyJhbGciOiJQQkVTMi1IUzM4NCtBMTkyS1ciLCJlbmMiOiJBMTkyR0NNIiwicDJjIjoyMDQ4LCJwMnMiOiJJbTM2SU4tQW9KVHRqUWtuZkE1blJ3In0.zOKJALTPUgtHu6_9L7lxevpwGlzpGqLsd6G1aaHhgSA.jKAdKJMXinCKd1ee.HyfkTaA15vd6UkYK7NDPwwzLPokB1qkjNR0xlbdhmPs.XGDuyNmm9pj5gE7KD6gkAw"
+  }
+}

@@ -9,6 +9,8 @@ const EcdsaP256 = std.crypto.sign.ecdsa.EcdsaP256Sha256;
 const EcdsaP384 = std.crypto.sign.ecdsa.EcdsaP384Sha384;
 const EcdsaSecp256k1 = std.crypto.sign.ecdsa.EcdsaSecp256k1Sha256;
 const Ed25519 = std.crypto.sign.Ed25519;
+const p521 = @import("crypto/p521.zig");
+const ed448 = @import("crypto/ed448.zig");
 
 fn EcScheme(comptime alg: jwa.SigAlg) type {
     return switch (alg) {
@@ -82,8 +84,39 @@ pub fn verifyCompactEc(
     return base64url.decodeAlloc(allocator, payload_b64);
 }
 
-/// Builds a compact JWS for EdDSA (Ed25519) using a JWK OKP private key.
+/// Builds a compact JWS for EdDSA using a JWK OKP private key, dispatching on the
+/// JWK's "crv" (Ed25519 or Ed448 - both share the single JOSE "alg" value "EdDSA").
 pub fn signCompactEdDsa(
+    allocator: std.mem.Allocator,
+    key: jwk.Jwk,
+    header_json: []const u8,
+    payload_json: []const u8,
+) ![]u8 {
+    const crv = key.crv orelse return errors.JWKError.JWKInvalid;
+    if (std.mem.eql(u8, crv, "Ed25519")) {
+        return signCompactEd25519(allocator, key, header_json, payload_json);
+    } else if (std.mem.eql(u8, crv, "Ed448")) {
+        return signCompactEd448(allocator, key, header_json, payload_json);
+    }
+    return errors.JWKError.JWKUnsupportedAlgorithm;
+}
+
+/// Verifies a compact JWS for EdDSA using a JWK OKP public key, dispatching on "crv".
+pub fn verifyCompactEdDsa(
+    allocator: std.mem.Allocator,
+    key: jwk.Jwk,
+    jws: []const u8,
+) ![]u8 {
+    const crv = key.crv orelse return errors.JWKError.JWKInvalid;
+    if (std.mem.eql(u8, crv, "Ed25519")) {
+        return verifyCompactEd25519(allocator, key, jws);
+    } else if (std.mem.eql(u8, crv, "Ed448")) {
+        return verifyCompactEd448(allocator, key, jws);
+    }
+    return errors.JWKError.JWKUnsupportedAlgorithm;
+}
+
+fn signCompactEd25519(
     allocator: std.mem.Allocator,
     key: jwk.Jwk,
     header_json: []const u8,
@@ -107,8 +140,7 @@ pub fn signCompactEdDsa(
     return std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, sig_b64 });
 }
 
-/// Verifies a compact JWS for EdDSA (Ed25519) using a JWK OKP public key.
-pub fn verifyCompactEdDsa(
+fn verifyCompactEd25519(
     allocator: std.mem.Allocator,
     key: jwk.Jwk,
     jws: []const u8,
@@ -128,6 +160,113 @@ pub fn verifyCompactEdDsa(
     const sig_bytes = base64url.decodeFixed(Ed25519.Signature.encoded_length, sig_b64) catch return errors.JWSError.JWSSignatureVerificationFailed;
     const sig = Ed25519.Signature.fromBytes(sig_bytes);
     sig.verify(signing_input, public_key) catch return errors.JWSError.JWSSignatureVerificationFailed;
+
+    return base64url.decodeAlloc(allocator, payload_b64);
+}
+
+fn signCompactEd448(
+    allocator: std.mem.Allocator,
+    key: jwk.Jwk,
+    header_json: []const u8,
+    payload_json: []const u8,
+) ![]u8 {
+    const seed = try jwk.okpPrivateSeedBytes(ed448.seed_len, key);
+
+    const header_b64 = try base64url.encodeAlloc(allocator, header_json);
+    defer allocator.free(header_b64);
+    const payload_b64 = try base64url.encodeAlloc(allocator, payload_json);
+    defer allocator.free(payload_b64);
+    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    defer allocator.free(signing_input);
+
+    const sig_bytes = ed448.sign(seed, signing_input);
+    const sig_b64 = try base64url.encodeAlloc(allocator, &sig_bytes);
+    defer allocator.free(sig_b64);
+
+    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, sig_b64 });
+}
+
+fn verifyCompactEd448(
+    allocator: std.mem.Allocator,
+    key: jwk.Jwk,
+    jws: []const u8,
+) ![]u8 {
+    const public_key = try jwk.okpPublicKeyBytes(ed448.encoded_len, key);
+
+    var parts = std.mem.splitScalar(u8, jws, '.');
+    const header_b64 = parts.next() orelse return errors.JWSError.JWSInvalid;
+    const payload_b64 = parts.next() orelse return errors.JWSError.JWSInvalid;
+    const sig_b64 = parts.next() orelse return errors.JWSError.JWSInvalid;
+    if (parts.next() != null) return errors.JWSError.JWSInvalid;
+
+    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    defer allocator.free(signing_input);
+
+    const sig_bytes = base64url.decodeFixed(ed448.sig_len, sig_b64) catch return errors.JWSError.JWSSignatureVerificationFailed;
+    ed448.verify(sig_bytes, public_key, signing_input) catch return errors.JWSError.JWSSignatureVerificationFailed;
+
+    return base64url.decodeAlloc(allocator, payload_b64);
+}
+
+/// Builds a compact JWS for ES512 (P-521/SHA-512) using a JWK EC private key.
+/// The signature is the raw R||S concatenation (RFC 7518 SS3.4), matching jose.
+pub fn signCompactEs512(
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    key: jwk.Jwk,
+    header_json: []const u8,
+    payload_json: []const u8,
+) ![]u8 {
+    const d_bytes = try jwk.ecPrivateScalarBytes(p521.scalar_len, key);
+
+    const header_b64 = try base64url.encodeAlloc(allocator, header_json);
+    defer allocator.free(header_b64);
+    const payload_b64 = try base64url.encodeAlloc(allocator, payload_json);
+    defer allocator.free(payload_b64);
+    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    defer allocator.free(signing_input);
+
+    var digest: [64]u8 = undefined;
+    std.crypto.hash.sha2.Sha512.hash(signing_input, &digest, .{});
+    const sig = p521.sign(io, d_bytes, digest) catch return errors.JWSError.JWSInvalid;
+
+    var sig_bytes: [p521.scalar_len * 2]u8 = undefined;
+    @memcpy(sig_bytes[0..p521.scalar_len], &sig.r);
+    @memcpy(sig_bytes[p521.scalar_len..], &sig.s);
+    const sig_b64 = try base64url.encodeAlloc(allocator, &sig_bytes);
+    defer allocator.free(sig_b64);
+
+    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, sig_b64 });
+}
+
+/// Verifies a compact JWS for ES512 using a JWK EC public key.
+pub fn verifyCompactEs512(
+    allocator: std.mem.Allocator,
+    key: jwk.Jwk,
+    jws: []const u8,
+) ![]u8 {
+    // jwk.ecPublicKeyBytes returns uncompressed SEC1 (0x04||x||y); split it back out.
+    const sec1 = try jwk.ecPublicKeyBytes(p521.coord_len, key);
+    const x_bytes = sec1[1..][0..p521.coord_len].*;
+    const y_bytes = sec1[1 + p521.coord_len ..][0..p521.coord_len].*;
+
+    var parts = std.mem.splitScalar(u8, jws, '.');
+    const header_b64 = parts.next() orelse return errors.JWSError.JWSInvalid;
+    const payload_b64 = parts.next() orelse return errors.JWSError.JWSInvalid;
+    const sig_b64 = parts.next() orelse return errors.JWSError.JWSInvalid;
+    if (parts.next() != null) return errors.JWSError.JWSInvalid;
+
+    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    defer allocator.free(signing_input);
+
+    const sig_bytes = base64url.decodeFixed(p521.scalar_len * 2, sig_b64) catch return errors.JWSError.JWSSignatureVerificationFailed;
+    var sig: p521.Signature = undefined;
+    @memcpy(&sig.r, sig_bytes[0..p521.scalar_len]);
+    @memcpy(&sig.s, sig_bytes[p521.scalar_len..]);
+
+    var digest: [64]u8 = undefined;
+    std.crypto.hash.sha2.Sha512.hash(signing_input, &digest, .{});
+    p521.verify(sig, x_bytes, y_bytes, digest) catch return errors.JWSError.JWSSignatureVerificationFailed;
 
     return base64url.decodeAlloc(allocator, payload_b64);
 }
@@ -488,6 +627,60 @@ test "RSA verify rejects tampered RS256 signature" {
         errors.JWSError.JWSSignatureVerificationFailed,
         verifyCompactRsa(allocator, .RS256, fixture.publicJwk, tampered),
     );
+}
+
+const Es512Fixture = struct {
+    alg: []const u8,
+    payload: []const u8,
+    publicJwk: jwk.Jwk,
+    privateJwk: jwk.Jwk,
+    compactJws: []const u8,
+};
+const Es512Fixtures = struct { ES512: Es512Fixture };
+const es512_fixtures_json = @embedFile("testdata/vectors/es512.json");
+
+test "interop: verify jose-produced ES512 token, and round-trip our own" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    const parsed = try std.json.parseFromSlice(Es512Fixtures, allocator, es512_fixtures_json, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    const fixture = parsed.value.ES512;
+
+    const verified_payload = try verifyCompactEs512(allocator, fixture.publicJwk, fixture.compactJws);
+    defer allocator.free(verified_payload);
+    try std.testing.expectEqualStrings(fixture.payload, verified_payload);
+
+    const own_jws = try signCompactEs512(allocator, io, fixture.privateJwk, "{\"alg\":\"ES512\"}", fixture.payload);
+    defer allocator.free(own_jws);
+    const own_verified = try verifyCompactEs512(allocator, fixture.publicJwk, own_jws);
+    defer allocator.free(own_verified);
+    try std.testing.expectEqualStrings(fixture.payload, own_verified);
+}
+
+const Ed448Fixture = struct {
+    alg: []const u8,
+    payload: []const u8,
+    publicJwk: jwk.Jwk,
+    privateJwk: jwk.Jwk,
+    compactJws: []const u8,
+};
+const Ed448Fixtures = struct { Ed448: Ed448Fixture };
+const ed448_fixtures_json = @embedFile("testdata/vectors/ed448.json");
+
+test "interop: verify a real (node:crypto/OpenSSL-produced) EdDSA/Ed448 token, and round-trip our own" {
+    const allocator = std.testing.allocator;
+    const parsed = try std.json.parseFromSlice(Ed448Fixtures, allocator, ed448_fixtures_json, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    const fixture = parsed.value.Ed448;
+
+    const verified_payload = try verifyCompactEdDsa(allocator, fixture.publicJwk, fixture.compactJws);
+    defer allocator.free(verified_payload);
+    try std.testing.expectEqualStrings(fixture.payload, verified_payload);
+
+    // EdDSA is fully deterministic: our signature should match OpenSSL's exactly.
+    const own_jws = try signCompactEdDsa(allocator, fixture.privateJwk, "{\"alg\":\"EdDSA\"}", fixture.payload);
+    defer allocator.free(own_jws);
+    try std.testing.expectEqualStrings(fixture.compactJws, own_jws);
 }
 
 test "interop: verify jose-produced ES256/ES384/ES256K/EdDSA tokens, and round-trip our own" {

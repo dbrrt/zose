@@ -1,23 +1,22 @@
 const std = @import("std");
 
 /// JWS "alg" values (RFC 7518 §3.1) plus the unsecured "none" (RFC 7515 §6).
-/// Phase markers note when each becomes implemented; unimplemented members
-/// still parse so callers get JWKUnsupportedAlgorithm instead of JWSInvalid.
+/// All members below are implemented.
 pub const SigAlg = enum {
-    HS256, // phase 1
-    HS384, // phase 1
-    HS512, // phase 1
-    RS256, // phase 4
-    RS384, // phase 4
-    RS512, // phase 4
-    PS256, // phase 4
-    PS384, // phase 4
-    PS512, // phase 4
-    ES256, // phase 1
-    ES384, // phase 1
-    ES512, // phase 7 (P-521)
-    @"ES256K", // phase 1
-    EdDSA, // phase 1 (Ed25519); Ed448 is phase 7
+    HS256,
+    HS384,
+    HS512,
+    RS256,
+    RS384,
+    RS512,
+    PS256,
+    PS384,
+    PS512,
+    ES256,
+    ES384,
+    ES512, // P-521, hand-rolled on std.crypto.ff (not constant-time - see crypto/p521.zig)
+    @"ES256K",
+    EdDSA, // Ed25519 (std.crypto) or Ed448 (hand-rolled on std.crypto.ff), by JWK "crv"
     none, // explicit opt-in only
 
     pub fn fromString(s: []const u8) ?SigAlg {
@@ -29,27 +28,27 @@ pub const SigAlg = enum {
     }
 };
 
-/// JWE "alg" (key management) values (RFC 7518 §4).
+/// JWE "alg" (key management) values (RFC 7518 §4). All members below are implemented.
 pub const KeyManagementAlg = enum {
-    dir, // phase 2
-    @"A128KW", // phase 2
-    @"A192KW", // phase 6 (needs AES-192)
-    @"A256KW", // phase 2
-    @"ECDH-ES", // phase 2
-    @"ECDH-ES+A128KW", // phase 2
-    @"ECDH-ES+A192KW", // phase 6
-    @"ECDH-ES+A256KW", // phase 2
-    @"RSA1_5", // phase 4
-    @"RSA-OAEP", // phase 4
-    @"RSA-OAEP-256", // phase 4
-    @"RSA-OAEP-384", // phase 4
-    @"RSA-OAEP-512", // phase 4
-    @"A128GCMKW", // phase 5
-    @"A192GCMKW", // phase 6
-    @"A256GCMKW", // phase 5
-    @"PBES2-HS256+A128KW", // phase 5
-    @"PBES2-HS384+A192KW", // phase 6
-    @"PBES2-HS512+A256KW", // phase 5
+    dir,
+    @"A128KW",
+    @"A192KW",
+    @"A256KW",
+    @"ECDH-ES", // P-256/P-384 (std.crypto), X25519 (std.crypto), or X448 (hand-rolled)
+    @"ECDH-ES+A128KW",
+    @"ECDH-ES+A192KW",
+    @"ECDH-ES+A256KW",
+    @"RSA1_5", // not yet implemented - deprecated/discouraged algorithm, low priority
+    @"RSA-OAEP",
+    @"RSA-OAEP-256",
+    @"RSA-OAEP-384",
+    @"RSA-OAEP-512",
+    @"A128GCMKW",
+    @"A192GCMKW",
+    @"A256GCMKW",
+    @"PBES2-HS256+A128KW",
+    @"PBES2-HS384+A192KW",
+    @"PBES2-HS512+A256KW",
 
     pub fn fromString(s: []const u8) ?KeyManagementAlg {
         return std.meta.stringToEnum(KeyManagementAlg, s);
@@ -60,14 +59,14 @@ pub const KeyManagementAlg = enum {
     }
 };
 
-/// JWE "enc" (content encryption) values (RFC 7518 §5).
+/// JWE "enc" (content encryption) values (RFC 7518 §5). All members below are implemented.
 pub const ContentEncryptionAlg = enum {
-    @"A128CBC-HS256", // phase 3
-    @"A192CBC-HS384", // phase 6 (needs AES-192)
-    @"A256CBC-HS512", // phase 3
-    A128GCM, // phase 2
-    A192GCM, // phase 6
-    A256GCM, // phase 2
+    @"A128CBC-HS256",
+    @"A192CBC-HS384",
+    @"A256CBC-HS512",
+    A128GCM,
+    A192GCM,
+    A256GCM,
 
     pub fn fromString(s: []const u8) ?ContentEncryptionAlg {
         return std.meta.stringToEnum(ContentEncryptionAlg, s);

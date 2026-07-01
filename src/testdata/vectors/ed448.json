@@ -1,0 +1,20 @@
+{
+  "Ed448": {
+    "alg": "EdDSA",
+    "payload": "{\"sub\":\"ed448-interop\",\"iat\":1700000000}",
+    "publicJwk": {
+      "crv": "Ed448",
+      "x": "dLo20yFJLJ0oy6MKrZPLtNgluLX-WSyD0teqRGrFnqyMt1eZe7B4kaBpvVhuaOVsi67gJfR5v1yA",
+      "kty": "OKP",
+      "alg": "EdDSA"
+    },
+    "privateJwk": {
+      "crv": "Ed448",
+      "d": "l8tlaw_dUArDXyAxsimjT71vWbGTQWlzqvSrCZ2KO7ApLVdbBeMH1oiT8NvXAiq4raDhCSiWyU_p",
+      "x": "dLo20yFJLJ0oy6MKrZPLtNgluLX-WSyD0teqRGrFnqyMt1eZe7B4kaBpvVhuaOVsi67gJfR5v1yA",
+      "kty": "OKP",
+      "alg": "EdDSA"
+    },
+    "compactJws": "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJlZDQ0OC1pbnRlcm9wIiwiaWF0IjoxNzAwMDAwMDAwfQ.Gj2FKZKaxuX3H2BdJOVhofs7Zai1FV86cmnumftto8uB6fWX2cQTbp74wg5jPnA87bT8CUiQJoUAQq4bbTfJpw2Txk1YIbS6-7kRrwlUIsl-knsflgh1gPCceKLzK9O1qJTNIRn9IVPNiOOaKU5yUi0A"
+  }
+}

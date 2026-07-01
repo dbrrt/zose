@@ -1,0 +1,22 @@
+{
+  "ES512": {
+    "alg": "ES512",
+    "payload": "{\"sub\":\"es512-interop\",\"iat\":1700000000}",
+    "publicJwk": {
+      "kty": "EC",
+      "x": "AX5SYw39hteoVKaNyAkou-hUPWd6mw3ChvmAUbsyCPQo1Cqo2yjvT2i2-c3LAPKoH7SmDPtnJH3JSHq-rDVLLFrM",
+      "y": "Acx5xOjUJuwWdN5kjzvwP5pdLIe75zgWbdAkyLIqRhPbG9rRZtCKIiC_JaUe-0UCJv8M6Ql0ZT2CTEFsQuCoFB2B",
+      "crv": "P-521",
+      "alg": "ES512"
+    },
+    "privateJwk": {
+      "kty": "EC",
+      "x": "AX5SYw39hteoVKaNyAkou-hUPWd6mw3ChvmAUbsyCPQo1Cqo2yjvT2i2-c3LAPKoH7SmDPtnJH3JSHq-rDVLLFrM",
+      "y": "Acx5xOjUJuwWdN5kjzvwP5pdLIe75zgWbdAkyLIqRhPbG9rRZtCKIiC_JaUe-0UCJv8M6Ql0ZT2CTEFsQuCoFB2B",
+      "crv": "P-521",
+      "d": "AOC5pidnM9Ch4LLbKRObeZdFTvZD11kkp3M9bn6_RipNn6zP5NLFunCZJ1TzUJ50ewy7xlSKxGpyR8fl83EBp40c",
+      "alg": "ES512"
+    },
+    "compactJws": "eyJhbGciOiJFUzUxMiJ9.eyJzdWIiOiJlczUxMi1pbnRlcm9wIiwiaWF0IjoxNzAwMDAwMDAwfQ.AQCQCz8pkvX57ysuAqOZ9o1843q-XA_Up5WJPN-KL_FlRcz_4fvJKnGeIBvv1vqeBR2xiX2LIJ6Wa0spWpTaCvJCAE-HUmxtAlVwFjfPEckeHEKeivli9BmkAT37O9lM_dadEs68GuIJrUVF_LmkYWryrh20RM4lYDQVyyNsjDRxp41i"
+  }
+}
