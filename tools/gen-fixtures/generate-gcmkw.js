@@ -18,7 +18,7 @@ async function main() {
   out["A128GCMKW"] = await fixture("A128GCMKW", "A128GCM", nodeCrypto.randomBytes(16));
   out["A256GCMKW"] = await fixture("A256GCMKW", "A256GCM", nodeCrypto.randomBytes(32));
   console.log("generated:", Object.keys(out));
-  const outPath = path.join(__dirname, "..", "..", "src", "testdata", "vectors", "gcmkw.json");
+  const outPath = path.join(__dirname, "..", "..", "testdata", "vectors", "gcmkw.json");
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2));
   console.log("wrote", outPath);
 }

@@ -31,6 +31,31 @@ pub fn decodeAlloc(allocator: std.mem.Allocator, source: []const u8) ![]u8 {
     return dest;
 }
 
+/// Encodes `header_json` and `payload_json` and joins them as `b64(header).b64(payload)`
+/// (the JWS/JWT signing input) in a single allocation, instead of encoding each side
+/// separately and then concatenating.
+pub fn encodeJoinAlloc(allocator: std.mem.Allocator, header_json: []const u8, payload_json: []const u8) ![]u8 {
+    const h_len = encodedLen(header_json.len);
+    const p_len = encodedLen(payload_json.len);
+    const buf = try allocator.alloc(u8, h_len + 1 + p_len);
+    _ = encode(buf[0..h_len], header_json);
+    buf[h_len] = '.';
+    _ = encode(buf[h_len + 1 ..], payload_json);
+    return buf;
+}
+
+/// Appends `b64(raw)` to `prefix` as `prefix.b64(raw)` in a single allocation, instead
+/// of encoding `raw` separately and then concatenating. Used to finalize a compact JWS
+/// as `signing_input.b64(signature)`.
+pub fn appendEncodedAlloc(allocator: std.mem.Allocator, prefix: []const u8, raw: []const u8) ![]u8 {
+    const raw_len = encodedLen(raw.len);
+    const buf = try allocator.alloc(u8, prefix.len + 1 + raw_len);
+    @memcpy(buf[0..prefix.len], prefix);
+    buf[prefix.len] = '.';
+    _ = encode(buf[prefix.len + 1 ..], raw);
+    return buf;
+}
+
 /// Decodes into a fixed-size array, erroring if the decoded length doesn't match exactly.
 /// Used for JWK/JWS fields whose byte length is fixed by the algorithm (EC coordinates,
 /// Ed25519 keys, HMAC signatures).

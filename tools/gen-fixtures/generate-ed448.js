@@ -27,7 +27,7 @@ function main() {
   if (!ok) throw new Error("Ed448 self-verification failed");
 
   const out = { Ed448: { alg: "EdDSA", payload: PAYLOAD, publicJwk, privateJwk, compactJws } };
-  const outPath = path.join(__dirname, "..", "..", "src", "testdata", "vectors", "ed448.json");
+  const outPath = path.join(__dirname, "..", "..", "testdata", "vectors", "ed448.json");
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2));
   console.log("wrote", outPath);
 }

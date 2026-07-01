@@ -40,19 +40,13 @@ pub fn signCompactEc(
     const secret_key = Scheme.SecretKey.fromBytes(d_bytes) catch return errors.JWKError.JWKInvalid;
     const key_pair = Scheme.KeyPair.fromSecretKey(secret_key) catch return errors.JWKError.JWKInvalid;
 
-    const header_b64 = try base64url.encodeAlloc(allocator, header_json);
-    defer allocator.free(header_b64);
-    const payload_b64 = try base64url.encodeAlloc(allocator, payload_json);
-    defer allocator.free(payload_b64);
-    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    const signing_input = try base64url.encodeJoinAlloc(allocator, header_json, payload_json);
     defer allocator.free(signing_input);
 
     const sig = key_pair.sign(signing_input, null) catch return errors.JWSError.JWSInvalid;
     const sig_bytes = sig.toBytes();
-    const sig_b64 = try base64url.encodeAlloc(allocator, &sig_bytes);
-    defer allocator.free(sig_b64);
 
-    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, sig_b64 });
+    return base64url.appendEncodedAlloc(allocator, signing_input, &sig_bytes);
 }
 
 /// Verifies a compact JWS for ES256/ES384/ES256K using a JWK EC public key.
@@ -125,19 +119,13 @@ fn signCompactEd25519(
     const seed = try jwk.okpPrivateSeedBytes(Ed25519.KeyPair.seed_length, key);
     const key_pair = Ed25519.KeyPair.generateDeterministic(seed) catch return errors.JWKError.JWKInvalid;
 
-    const header_b64 = try base64url.encodeAlloc(allocator, header_json);
-    defer allocator.free(header_b64);
-    const payload_b64 = try base64url.encodeAlloc(allocator, payload_json);
-    defer allocator.free(payload_b64);
-    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    const signing_input = try base64url.encodeJoinAlloc(allocator, header_json, payload_json);
     defer allocator.free(signing_input);
 
     const sig = key_pair.sign(signing_input, null) catch return errors.JWSError.JWSInvalid;
     const sig_bytes = sig.toBytes();
-    const sig_b64 = try base64url.encodeAlloc(allocator, &sig_bytes);
-    defer allocator.free(sig_b64);
 
-    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, sig_b64 });
+    return base64url.appendEncodedAlloc(allocator, signing_input, &sig_bytes);
 }
 
 fn verifyCompactEd25519(
@@ -172,18 +160,12 @@ fn signCompactEd448(
 ) ![]u8 {
     const seed = try jwk.okpPrivateSeedBytes(ed448.seed_len, key);
 
-    const header_b64 = try base64url.encodeAlloc(allocator, header_json);
-    defer allocator.free(header_b64);
-    const payload_b64 = try base64url.encodeAlloc(allocator, payload_json);
-    defer allocator.free(payload_b64);
-    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    const signing_input = try base64url.encodeJoinAlloc(allocator, header_json, payload_json);
     defer allocator.free(signing_input);
 
     const sig_bytes = ed448.sign(seed, signing_input);
-    const sig_b64 = try base64url.encodeAlloc(allocator, &sig_bytes);
-    defer allocator.free(sig_b64);
 
-    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, sig_b64 });
+    return base64url.appendEncodedAlloc(allocator, signing_input, &sig_bytes);
 }
 
 fn verifyCompactEd448(
@@ -219,11 +201,7 @@ pub fn signCompactEs512(
 ) ![]u8 {
     const d_bytes = try jwk.ecPrivateScalarBytes(p521.scalar_len, key);
 
-    const header_b64 = try base64url.encodeAlloc(allocator, header_json);
-    defer allocator.free(header_b64);
-    const payload_b64 = try base64url.encodeAlloc(allocator, payload_json);
-    defer allocator.free(payload_b64);
-    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    const signing_input = try base64url.encodeJoinAlloc(allocator, header_json, payload_json);
     defer allocator.free(signing_input);
 
     var digest: [64]u8 = undefined;
@@ -233,10 +211,8 @@ pub fn signCompactEs512(
     var sig_bytes: [p521.scalar_len * 2]u8 = undefined;
     @memcpy(sig_bytes[0..p521.scalar_len], &sig.r);
     @memcpy(sig_bytes[p521.scalar_len..], &sig.s);
-    const sig_b64 = try base64url.encodeAlloc(allocator, &sig_bytes);
-    defer allocator.free(sig_b64);
 
-    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, sig_b64 });
+    return base64url.appendEncodedAlloc(allocator, signing_input, &sig_bytes);
 }
 
 /// Verifies a compact JWS for ES512 using a JWK EC public key.
@@ -303,11 +279,7 @@ pub fn signCompactRsa(
     defer allocator.free(nd.d);
     const priv = rsa.PrivateKey.fromBytes(nd.n, nd.d) catch return errors.JWKError.JWKInvalid;
 
-    const header_b64 = try base64url.encodeAlloc(allocator, header_json);
-    defer allocator.free(header_b64);
-    const payload_b64 = try base64url.encodeAlloc(allocator, payload_json);
-    defer allocator.free(payload_b64);
-    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    const signing_input = try base64url.encodeJoinAlloc(allocator, header_json, payload_json);
     defer allocator.free(signing_input);
 
     const sig = try allocator.alloc(u8, priv.byte_len);
@@ -318,10 +290,7 @@ pub fn signCompactRsa(
         rsa.pkcs1v15Sign(Hash, priv, signing_input, sig) catch return errors.JWSError.JWSInvalid;
     }
 
-    const sig_b64 = try base64url.encodeAlloc(allocator, sig);
-    defer allocator.free(sig_b64);
-
-    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, sig_b64 });
+    return base64url.appendEncodedAlloc(allocator, signing_input, sig);
 }
 
 /// Verifies a compact JWS for RS256/384/512 or PS256/384/512 using a JWK RSA public key.
@@ -386,11 +355,11 @@ fn isHmacAlg(alg: jwa.SigAlg) bool {
     };
 }
 
-fn hmacSignAlloc(allocator: std.mem.Allocator, alg: jwa.SigAlg, key: []const u8, signing_input: []const u8) ![]u8 {
+fn hmacSignAppendAlloc(allocator: std.mem.Allocator, alg: jwa.SigAlg, key: []const u8, signing_input: []const u8) ![]u8 {
     return switch (alg) {
-        .HS256 => base64url.encodeAlloc(allocator, &hmacRaw(.HS256, key, signing_input)),
-        .HS384 => base64url.encodeAlloc(allocator, &hmacRaw(.HS384, key, signing_input)),
-        .HS512 => base64url.encodeAlloc(allocator, &hmacRaw(.HS512, key, signing_input)),
+        .HS256 => base64url.appendEncodedAlloc(allocator, signing_input, &hmacRaw(.HS256, key, signing_input)),
+        .HS384 => base64url.appendEncodedAlloc(allocator, signing_input, &hmacRaw(.HS384, key, signing_input)),
+        .HS512 => base64url.appendEncodedAlloc(allocator, signing_input, &hmacRaw(.HS512, key, signing_input)),
         else => errors.JWKError.JWKUnsupportedAlgorithm,
     };
 }
@@ -403,11 +372,9 @@ pub fn signCompactUnsecured(
     header_json: []const u8,
     payload_json: []const u8,
 ) ![]u8 {
-    const header_b64 = try base64url.encodeAlloc(allocator, header_json);
-    defer allocator.free(header_b64);
-    const payload_b64 = try base64url.encodeAlloc(allocator, payload_json);
-    defer allocator.free(payload_b64);
-    return std.fmt.allocPrint(allocator, "{s}.{s}.", .{ header_b64, payload_b64 });
+    const signing_input = try base64url.encodeJoinAlloc(allocator, header_json, payload_json);
+    defer allocator.free(signing_input);
+    return std.fmt.allocPrint(allocator, "{s}.", .{signing_input});
 }
 
 /// Decodes an unsecured ("none") compact JWS, returning the payload bytes.
@@ -433,18 +400,10 @@ pub fn signCompact(
     header_json: []const u8,
     payload_json: []const u8,
 ) ![]u8 {
-    const header_b64 = try base64url.encodeAlloc(allocator, header_json);
-    defer allocator.free(header_b64);
-    const payload_b64 = try base64url.encodeAlloc(allocator, payload_json);
-    defer allocator.free(payload_b64);
-
-    const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ header_b64, payload_b64 });
+    const signing_input = try base64url.encodeJoinAlloc(allocator, header_json, payload_json);
     defer allocator.free(signing_input);
 
-    const sig_b64 = try hmacSignAlloc(allocator, alg, key, signing_input);
-    defer allocator.free(sig_b64);
-
-    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, sig_b64 });
+    return hmacSignAppendAlloc(allocator, alg, key, signing_input);
 }
 
 /// Verifies a compact JWS produced by an HMAC algorithm, comparing the MAC in constant time.
@@ -559,7 +518,7 @@ const AsymmetricFixtures = struct {
     EdDSA: AsymmetricFixture,
 };
 
-const asymmetric_fixtures_json = @embedFile("testdata/vectors/jws-asymmetric.json");
+const asymmetric_fixtures_json = @import("testdata").jws_asymmetric_json;
 
 const RsaFixture = struct {
     alg: []const u8,
@@ -578,7 +537,7 @@ const RsaFixtures = struct {
         PS512: RsaFixture,
     },
 };
-const rsa_fixtures_json = @embedFile("testdata/vectors/rsa.json");
+const rsa_fixtures_json = @import("testdata").rsa_json;
 
 test "interop: verify jose-produced RS256/384/512 and PS256/384/512 tokens, and round-trip our own" {
     const allocator = std.testing.allocator;
@@ -637,7 +596,7 @@ const Es512Fixture = struct {
     compactJws: []const u8,
 };
 const Es512Fixtures = struct { ES512: Es512Fixture };
-const es512_fixtures_json = @embedFile("testdata/vectors/es512.json");
+const es512_fixtures_json = @import("testdata").es512_json;
 
 test "interop: verify jose-produced ES512 token, and round-trip our own" {
     const allocator = std.testing.allocator;
@@ -665,7 +624,7 @@ const Ed448Fixture = struct {
     compactJws: []const u8,
 };
 const Ed448Fixtures = struct { Ed448: Ed448Fixture };
-const ed448_fixtures_json = @embedFile("testdata/vectors/ed448.json");
+const ed448_fixtures_json = @import("testdata").ed448_json;
 
 test "interop: verify a real (node:crypto/OpenSSL-produced) EdDSA/Ed448 token, and round-trip our own" {
     const allocator = std.testing.allocator;

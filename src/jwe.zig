@@ -806,7 +806,7 @@ const JweFixtures = struct {
     ECDH_ES_A256KW_X25519_A256GCM: EcdhFixture,
 };
 
-const jwe_fixtures_json = @embedFile("testdata/vectors/jwe.json");
+const jwe_fixtures_json = @import("testdata").jwe_json;
 
 test "interop: decrypt jose-produced dir/A*KW JWE tokens" {
     const allocator = std.testing.allocator;
@@ -1085,7 +1085,7 @@ const RsaEncFixtures = struct {
         @"RSA-OAEP-256": RsaEncFixture,
     },
 };
-const rsa_enc_fixtures_json = @embedFile("testdata/vectors/rsa.json");
+const rsa_enc_fixtures_json = @import("testdata").rsa_json;
 
 test "interop: decrypt jose-produced RSA-OAEP/RSA-OAEP-256 tokens, and round-trip our own" {
     const allocator = std.testing.allocator;
@@ -1125,7 +1125,7 @@ const Pbes2Fixtures = struct {
     @"PBES2-HS256+A128KW": Pbes2Fixture,
     @"PBES2-HS512+A256KW": Pbes2Fixture,
 };
-const pbes2_fixtures_json = @embedFile("testdata/vectors/pbes2.json");
+const pbes2_fixtures_json = @import("testdata").pbes2_json;
 
 test "interop: decrypt jose-produced PBES2 tokens, and round-trip our own" {
     const allocator = std.testing.allocator;
@@ -1173,7 +1173,7 @@ test "PBES2 decrypt rejects wrong password" {
 
 const GcmKwFixture = struct { alg: []const u8, enc: []const u8, key: []const u8, plaintext: []const u8, jwe: []const u8 };
 const GcmKwFixtures = struct { A128GCMKW: GcmKwFixture, A256GCMKW: GcmKwFixture };
-const gcmkw_fixtures_json = @embedFile("testdata/vectors/gcmkw.json");
+const gcmkw_fixtures_json = @import("testdata").gcmkw_json;
 
 test "interop: decrypt jose-produced A128GCMKW/A256GCMKW tokens, and round-trip our own" {
     const allocator = std.testing.allocator;
@@ -1218,7 +1218,7 @@ const A192Fixtures = struct {
     A192GCMKW_A128GCM: A192SymmetricFixture,
     @"PBES2-HS384+A192KW": A192Pbes2Fixture,
 };
-const a192_fixtures_json = @embedFile("testdata/vectors/a192.json");
+const a192_fixtures_json = @import("testdata").a192_json;
 
 test "interop: decrypt jose-produced AES-192 tokens (dir/A192KW/A192CBC-HS384/A192GCMKW/PBES2-HS384+A192KW), and round-trip our own" {
     const allocator = std.testing.allocator;

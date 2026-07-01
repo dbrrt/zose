@@ -43,7 +43,7 @@ async function main() {
     out.enc[alg] = await encFixture(alg);
     console.log("generated enc", alg);
   }
-  const outPath = path.join(__dirname, "..", "..", "src", "testdata", "vectors", "rsa.json");
+  const outPath = path.join(__dirname, "..", "..", "testdata", "vectors", "rsa.json");
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2));
   console.log("wrote", outPath);
 }

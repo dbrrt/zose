@@ -20,7 +20,7 @@ async function main() {
   out["PBES2-HS256+A128KW"] = await fixture("PBES2-HS256+A128KW", "A128GCM");
   out["PBES2-HS512+A256KW"] = await fixture("PBES2-HS512+A256KW", "A256GCM");
   console.log("generated:", Object.keys(out));
-  const outPath = path.join(__dirname, "..", "..", "src", "testdata", "vectors", "pbes2.json");
+  const outPath = path.join(__dirname, "..", "..", "testdata", "vectors", "pbes2.json");
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2));
   console.log("wrote", outPath);
 }

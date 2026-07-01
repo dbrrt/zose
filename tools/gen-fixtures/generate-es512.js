@@ -15,7 +15,7 @@ async function main() {
   await compactVerify(jws, await importJWK(publicJwk, "ES512"));
 
   const out = { ES512: { alg: "ES512", payload: PAYLOAD, publicJwk, privateJwk, compactJws: jws } };
-  const outPath = path.join(__dirname, "..", "..", "src", "testdata", "vectors", "es512.json");
+  const outPath = path.join(__dirname, "..", "..", "testdata", "vectors", "es512.json");
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2));
   console.log("wrote", outPath);
 }

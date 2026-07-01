@@ -31,7 +31,7 @@ async function main() {
   out["PBES2-HS384+A192KW"] = await pbes2("PBES2-HS384+A192KW", "A192GCM");
 
   console.log("generated:", Object.keys(out));
-  const outPath = path.join(__dirname, "..", "..", "src", "testdata", "vectors", "a192.json");
+  const outPath = path.join(__dirname, "..", "..", "testdata", "vectors", "a192.json");
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2));
   console.log("wrote", outPath);
 }

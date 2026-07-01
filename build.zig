@@ -10,6 +10,11 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
+    const testdata_mod = b.createModule(.{
+        .root_source_file = b.path("testdata/mod.zig"),
+    });
+    zose_mod.addImport("testdata", testdata_mod);
+
     const tests = b.addTest(.{
         .root_module = zose_mod,
     });

@@ -328,7 +328,7 @@ pub fn oaepDecrypt(comptime Hash: type, key: PrivateKey, ciphertext: []const u8,
 
 test "PSS self round trip (own sign + own verify)" {
     const allocator = std.testing.allocator;
-    const fixtures_json = @embedFile("../testdata/vectors/rsa.json");
+    const fixtures_json = @import("testdata").rsa_json;
     const Fixture = struct { publicJwk: struct { n: []const u8, e: []const u8 }, privateJwk: struct { n: []const u8, d: []const u8 } };
     const Fixtures = struct { sig: struct { PS256: Fixture } };
     const parsed = try std.json.parseFromSlice(Fixtures, allocator, fixtures_json, .{ .ignore_unknown_fields = true });

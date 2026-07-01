@@ -54,7 +54,7 @@ async function main() {
   out.ES256K = es256k(PAYLOAD);
   console.log("generated ES256K");
 
-  const outPath = path.join(__dirname, "..", "..", "src", "testdata", "vectors", "jws-asymmetric.json");
+  const outPath = path.join(__dirname, "..", "..", "testdata", "vectors", "jws-asymmetric.json");
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2));
   console.log("wrote", outPath);
 }

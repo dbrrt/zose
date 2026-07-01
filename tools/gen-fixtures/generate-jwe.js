@@ -47,7 +47,7 @@ async function main() {
   out.ECDH_ES_A256KW_X25519_A256GCM = await ecdhEs("ECDH-ES+A256KW", "A256GCM", "X25519");
 
   console.log("generated:", Object.keys(out));
-  const outPath = path.join(__dirname, "..", "..", "src", "testdata", "vectors", "jwe.json");
+  const outPath = path.join(__dirname, "..", "..", "testdata", "vectors", "jwe.json");
   fs.writeFileSync(outPath, JSON.stringify({ plaintext: PLAINTEXT, ...out }, null, 2));
   console.log("wrote", outPath);
 }
