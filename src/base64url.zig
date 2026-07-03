@@ -27,6 +27,7 @@ pub fn decode(dest: []u8, source: []const u8) !void {
 pub fn decodeAlloc(allocator: std.mem.Allocator, source: []const u8) ![]u8 {
     const len = try decodedLen(source);
     const dest = try allocator.alloc(u8, len);
+    errdefer allocator.free(dest); // decode fails on malformed input; don't leak `dest`
     try decode(dest, source);
     return dest;
 }
@@ -77,6 +78,12 @@ test "round trip" {
     const decoded = try decodeAlloc(allocator, encoded);
     defer allocator.free(decoded);
     try std.testing.expectEqualStrings(input, decoded);
+}
+
+test "decodeAlloc rejects invalid input without leaking" {
+    // The testing allocator fails the test if `dest` is leaked on the decode-error path.
+    const allocator = std.testing.allocator;
+    try std.testing.expectError(error.InvalidCharacter, decodeAlloc(allocator, "!!!!"));
 }
 
 test "RFC 7515 appendix C example" {

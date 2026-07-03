@@ -250,6 +250,32 @@ test "aud as an array matches any member (RFC 7519 §4.1.3)" {
     );
 }
 
+test "malformed and non-JSON-payload JWTs are rejected, never panic" {
+    const allocator = std.testing.allocator;
+    const key = "jwt-test-secret";
+
+    // Structurally malformed tokens.
+    const bad = [_][]const u8{ "", "a.b", "a.b.c.d", "!!!.!!!.!!!" };
+    for (bad) |t| {
+        const r = verifyHmac(allocator, .HS256, key, t, .{ .now = 0 });
+        if (r) |ok| {
+            var v = ok;
+            v.deinit(allocator);
+            return error.TestExpectedError;
+        } else |_| {}
+    }
+
+    // Correctly signed, but the payload is not a JSON object (can't parse as claims).
+    const not_json = try signHmac(allocator, .HS256, key, "not-a-json-object");
+    defer allocator.free(not_json);
+    const r = verifyHmac(allocator, .HS256, key, not_json, .{ .now = 0 });
+    if (r) |ok| {
+        var v = ok;
+        v.deinit(allocator);
+        return error.TestExpectedError;
+    } else |_| {}
+}
+
 test "unsecured JWT explicit opt-in round trip" {
     const allocator = std.testing.allocator;
     const token = try signUnsecured(allocator, "{\"sub\":\"bob\"}");

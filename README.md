@@ -56,7 +56,7 @@ const zose = @import("zose");
 | `A128KW` `A192KW` `A256KW` | AES key-wrap (RFC 3394) |
 | `A128GCMKW` `A192GCMKW` `A256GCMKW` | |
 | `RSA-OAEP` `RSA-OAEP-256` `RSA-OAEP-384` `RSA-OAEP-512` | constant-time OAEP decode |
-| `ECDH-ES` (+`A128KW`/`A192KW`/`A256KW`) | P-256/P-384/X25519 (std.crypto), X448 (⚠️ hand-rolled) |
+| `ECDH-ES` (+`A128KW`/`A192KW`/`A256KW`) | P-256/P-384/X25519 (std.crypto); X448 hand-rolled but constant-time |
 | `PBES2-HS256+A128KW` `PBES2-HS384+A192KW` `PBES2-HS512+A256KW` | iteration count bounded |
 
 `RSA1_5` is intentionally **not** implemented (deprecated / Bleichenbacher-prone).
@@ -159,14 +159,16 @@ co-located tenant):
 |-----------|-------|-------|
 | `ES512` (P-521 ECDSA) | signing | private key via nonce |
 | `Ed448` (EdDSA) | signing | private key via scalar/nonce |
-| `X448` (ECDH-ES) | key agreement | private scalar |
 | all `A192*` (AES-192) | encrypt/decrypt | key/plaintext via S-box & GF-mul timing |
+
+`X448` was previously in this list but its Montgomery ladder now uses a constant-time
+conditional swap over the (constant-time) `std.crypto.ff` field ops, so it is safe here.
 
 **Recommendation:** in environments where an adversary can observe your timing, prefer
 the constant-time algorithms instead:
 
 - Signing: `ES256` / `ES384` / `EdDSA (Ed25519)` / `HS*` / `RS*` / `PS*`
-- Key agreement: `ECDH-ES` over `P-256` / `P-384` / `X25519`
+- Key agreement: `ECDH-ES` over `P-256` / `P-384` / `X25519` / `X448`
 - Content/key encryption: the `A128*` and `A256*` variants (avoid `A192*`)
 
 The hand-rolled curves and AES-192 are correct (cross-validated against OpenSSL/jose) and

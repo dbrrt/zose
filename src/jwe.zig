@@ -934,6 +934,63 @@ test "interop: decrypt jose-produced ECDH-ES(+KW) JWE tokens" {
     }
 }
 
+test "malformed compact JWE inputs are rejected, never panic" {
+    const allocator = std.testing.allocator;
+    const cek = [_]u8{0} ** 32;
+    const bad = [_][]const u8{
+        "", // no segments
+        ".", // 2 empty segments
+        "a.b.c", // too few segments
+        "a.b.c.d", // still too few
+        "a.b.c.d.e.f", // too many
+        "!!!.!!!.!!!.!!!.!!!", // invalid base64url
+        "e30.e30.e30.e30.e30", // valid b64 but header "{}" lacks alg/enc
+    };
+    for (bad) |t| {
+        try std.testing.expectError(errors.JWEError.JWEInvalid, decryptCompactDir(allocator, .A256GCM, cek, t));
+    }
+}
+
+test "PBES2 decrypt with oversized p2s fails cleanly (regression for the stack-overflow fix)" {
+    const allocator = std.testing.allocator;
+    // A p2s far larger than the derivation's internal salt buffer must surface as a
+    // normal decryption failure, never a memory-safety fault, even in release builds.
+    const big = [_]u8{0x41} ** 512;
+    const p2s_b64 = try base64url.encodeAlloc(allocator, &big);
+    defer allocator.free(p2s_b64);
+    const header = try std.fmt.allocPrint(
+        allocator,
+        "{{\"alg\":\"PBES2-HS256+A128KW\",\"enc\":\"A128GCM\",\"p2s\":\"{s}\",\"p2c\":1000}}",
+        .{p2s_b64},
+    );
+    defer allocator.free(header);
+    const header_b64 = try base64url.encodeAlloc(allocator, header);
+    defer allocator.free(header_b64);
+    const jwe = try std.fmt.allocPrint(allocator, "{s}.ZWs.aXY.Y3Q.dGFn", .{header_b64});
+    defer allocator.free(jwe);
+
+    try std.testing.expectError(
+        errors.JWEError.JWEDecryptionFailed,
+        decryptCompactPbes2(allocator, .A128GCM, .@"PBES2-HS256+A128KW", "pw", jwe),
+    );
+}
+
+test "PBES2 decrypt rejects out-of-range iteration counts" {
+    const allocator = std.testing.allocator;
+    // Build a structurally valid header with a weak (too-small) p2c.
+    inline for (.{ "500", "20000000" }) |p2c| {
+        const header = "{\"alg\":\"PBES2-HS256+A128KW\",\"enc\":\"A128GCM\",\"p2s\":\"c2FsdHNhbHQ\",\"p2c\":" ++ p2c ++ "}";
+        const header_b64 = try base64url.encodeAlloc(allocator, header);
+        defer allocator.free(header_b64);
+        const jwe = try std.fmt.allocPrint(allocator, "{s}.ZWs.aXY.Y3Q.dGFn", .{header_b64});
+        defer allocator.free(jwe);
+        try std.testing.expectError(
+            errors.JWEError.JWEInvalid,
+            decryptCompactPbes2(allocator, .A128GCM, .@"PBES2-HS256+A128KW", "pw", jwe),
+        );
+    }
+}
+
 test "dir + A128GCM round trip" {
     const allocator = std.testing.allocator;
     const io = std.testing.io;

@@ -687,6 +687,26 @@ test "interop: verify jose-produced ES256/ES384/ES256K/EdDSA tokens, and round-t
     }
 }
 
+test "malformed compact JWS inputs are rejected, never panic" {
+    const allocator = std.testing.allocator;
+    const key = "secret";
+    const bad = [_][]const u8{
+        "", // no segments
+        "a", // one segment
+        "a.b", // missing signature segment
+        "a.b.c.d", // too many segments
+        "!!!.!!!.!!!", // invalid base64url
+        "e30.e30.!!!", // valid header/payload, invalid signature encoding
+    };
+    for (bad) |t| {
+        const r = verifyCompactHmac(allocator, .HS256, key, t);
+        if (r) |ok| {
+            allocator.free(ok);
+            return error.TestExpectedError; // must reject, not accept
+        } else |_| {}
+    }
+}
+
 test "HS384 and HS512 round trip" {
     const allocator = std.testing.allocator;
     const key = "a-sufficiently-long-shared-secret-key-for-testing";

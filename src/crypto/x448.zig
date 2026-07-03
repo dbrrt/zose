@@ -28,9 +28,22 @@ fn clampScalar(k_in: [field_len]u8) [field_len]u8 {
     return k;
 }
 
-/// RFC 7748 SS5 Montgomery ladder. `u_bytes`/`k_bytes` and the result are little-endian,
-/// matching RFC 7748's encoding. NOT constant-time (see ed448.zig's module doc - same
-/// disclosed limitation applies to all curves in this project built on std.crypto.ff).
+/// Constant-time conditional swap of two field elements (RFC 7748's `cswap`). Selects
+/// with field arithmetic rather than a branch on the secret `swap` bit: with
+/// `t = swap·(a − b)`, `a − t` and `b + t` exchange a and b iff swap == 1. All three
+/// operations (`fromPrimitive`, `sub`, `mul`, `add`) are constant-time in std.crypto.ff,
+/// so the scalar bit never influences control flow or memory-access patterns.
+fn cswap(m: FieldModulus, swap: u1, a: *Fe, b: *Fe) void {
+    const s = Fe.fromPrimitive(u1, m, swap) catch unreachable; // 0 or 1 as a field element
+    const t = m.mul(s, m.sub(a.*, b.*));
+    a.* = m.sub(a.*, t);
+    b.* = m.add(b.*, t);
+}
+
+/// RFC 7748 §5 Montgomery ladder. `u_bytes`/`k_bytes` and the result are little-endian,
+/// matching RFC 7748's encoding. The ladder is constant-time with respect to the scalar:
+/// the only scalar-dependent step is the conditional swap, which uses `cswap` above, and
+/// every field operation in std.crypto.ff is itself constant-time.
 pub fn scalarmult(k_bytes: [field_len]u8, u_bytes: [field_len]u8) Error![field_len]u8 {
     const m = fieldModulus();
     const k = clampScalar(k_bytes);
@@ -53,10 +66,8 @@ pub fn scalarmult(k_bytes: [field_len]u8, u_bytes: [field_len]u8) Error![field_l
         const byte = k[t / 8]; // k is little-endian: k[0] holds the least-significant byte
         const kt: u1 = @intCast((byte >> @intCast(t % 8)) & 1);
         swap ^= kt;
-        if (swap == 1) {
-            std.mem.swap(Fe, &x2, &x3);
-            std.mem.swap(Fe, &z2, &z3);
-        }
+        cswap(m, swap, &x2, &x3);
+        cswap(m, swap, &z2, &z3);
         swap = kt;
 
         const a = m.add(x2, z2);
@@ -74,10 +85,8 @@ pub fn scalarmult(k_bytes: [field_len]u8, u_bytes: [field_len]u8) Error![field_l
         const a24_fe = Fe.fromPrimitive(u32, m, a24) catch unreachable;
         z2 = m.mul(e, m.add(aa, m.mul(a24_fe, e)));
     }
-    if (swap == 1) {
-        std.mem.swap(Fe, &x2, &x3);
-        std.mem.swap(Fe, &z2, &z3);
-    }
+    cswap(m, swap, &x2, &x3);
+    cswap(m, swap, &z2, &z3);
 
     const result = m.mul(x2, inverseModP(m, z2));
     var result_be: [field_len]u8 = undefined;
