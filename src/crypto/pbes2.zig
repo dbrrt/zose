@@ -2,7 +2,9 @@ const std = @import("std");
 
 /// PBES2 key derivation (RFC 7518 SS4.8): PBKDF2 over a salt built from the JWE
 /// "alg" value, a NUL byte, and the random per-message "p2s" salt.
-pub fn deriveKek(comptime Prf: type, comptime kek_len: usize, password: []const u8, alg_id: []const u8, p2s: []const u8) error{WeakParameters}![kek_len]u8 {
+pub const Error = error{ WeakParameters, SaltTooLong };
+
+pub fn deriveKek(comptime Prf: type, comptime kek_len: usize, password: []const u8, alg_id: []const u8, p2s: []const u8) Error![kek_len]u8 {
     return deriveKekWithIterations(Prf, kek_len, password, alg_id, p2s, default_iterations);
 }
 
@@ -17,9 +19,12 @@ pub fn deriveKekWithIterations(
     alg_id: []const u8,
     p2s: []const u8,
     iterations: u32,
-) error{WeakParameters}![kek_len]u8 {
+) Error![kek_len]u8 {
     var salt_buf: [256]u8 = undefined;
-    std.debug.assert(alg_id.len + 1 + p2s.len <= salt_buf.len);
+    // `p2s` is attacker-controlled (it comes straight from the JWE header), so this MUST
+    // be a real runtime bound check: `std.debug.assert` is compiled out in ReleaseFast/
+    // ReleaseSmall, which would turn the @memcpy below into a stack buffer overflow.
+    if (alg_id.len + 1 + p2s.len > salt_buf.len) return Error.SaltTooLong;
     @memcpy(salt_buf[0..alg_id.len], alg_id);
     salt_buf[alg_id.len] = 0x00;
     @memcpy(salt_buf[alg_id.len + 1 ..][0..p2s.len], p2s);
@@ -35,6 +40,17 @@ test "deriveKek is deterministic for fixed inputs" {
     const k1 = try deriveKekWithIterations(Prf, 16, "correct horse battery staple", "PBES2-HS256+A128KW", "abcdefgh", 1000);
     const k2 = try deriveKekWithIterations(Prf, 16, "correct horse battery staple", "PBES2-HS256+A128KW", "abcdefgh", 1000);
     try std.testing.expectEqualSlices(u8, &k1, &k2);
+}
+
+test "oversized salt is rejected instead of overflowing the stack buffer" {
+    const Prf = std.crypto.auth.hmac.sha2.HmacSha256;
+    // A p2s longer than the 256-byte internal salt buffer must return an error, not
+    // smash the stack. This is the attacker-controlled path from the JWE "p2s" header.
+    const huge_p2s = [_]u8{0x41} ** 512;
+    try std.testing.expectError(
+        Error.SaltTooLong,
+        deriveKekWithIterations(Prf, 16, "pw", "PBES2-HS256+A128KW", &huge_p2s, 1000),
+    );
 }
 
 test "deriveKek changes with salt or password" {

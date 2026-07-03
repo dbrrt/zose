@@ -4,7 +4,10 @@ const std = @import("std");
 /// JOSE always uses SHA-256 as the hash, regardless of curve or content algorithm.
 fn writeLenPrefixed(buf: *std.ArrayList(u8), allocator: std.mem.Allocator, data: []const u8) !void {
     var len_buf: [4]u8 = undefined;
-    std.mem.writeInt(u32, &len_buf, @intCast(data.len), .big);
+    // The length prefix is a u32; guard the cast so an absurdly large field returns an
+    // error rather than panicking (or silently truncating) on overflow.
+    const len = std.math.cast(u32, data.len) orelse return error.InputTooLong;
+    std.mem.writeInt(u32, &len_buf, len, .big);
     try buf.appendSlice(allocator, &len_buf);
     try buf.appendSlice(allocator, data);
 }

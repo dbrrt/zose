@@ -11,6 +11,11 @@ const std = @import("std");
 pub const max_bits = 4096;
 pub const max_byte_len = max_bits / 8;
 
+/// Minimum RSA modulus size accepted for imported keys. RFC 7518 §4.2/§4.3 (and NIST
+/// SP 800-131A) require RSA keys of at least 2048 bits; smaller moduli are rejected so
+/// an untrusted JWK cannot downgrade a caller to a factorable key.
+pub const min_bits = 2048;
+
 const FfModulus = std.crypto.ff.Modulus(max_bits);
 pub const Fe = FfModulus.Fe;
 
@@ -23,6 +28,19 @@ fn constTimeEqlSlice(a: []const u8, b: []const u8) bool {
     return diff == 0;
 }
 
+/// Validates an RSA public exponent per RFC 8017: e must be odd and >= 3. This rejects
+/// e = 1 (which turns the verify primitive into the identity, making any signature
+/// "valid") and even exponents (not coprime with φ(n)).
+fn validPublicExponent(e_bytes: []const u8) bool {
+    var i: usize = 0;
+    while (i < e_bytes.len and e_bytes[i] == 0) i += 1;
+    const sig = e_bytes[i..]; // e with leading zero bytes stripped
+    if (sig.len == 0) return false; // e == 0
+    if (sig[sig.len - 1] & 1 == 0) return false; // even (rules out 2)
+    if (sig.len == 1 and sig[0] == 1) return false; // e == 1
+    return true;
+}
+
 pub const PublicKey = struct {
     n: FfModulus,
     e: Fe,
@@ -30,6 +48,8 @@ pub const PublicKey = struct {
 
     pub fn fromBytes(n_bytes: []const u8, e_bytes: []const u8) !PublicKey {
         const n = FfModulus.fromBytes(n_bytes, .big) catch return Error.InvalidKey;
+        if (n.bits() < min_bits) return Error.InvalidKey;
+        if (!validPublicExponent(e_bytes)) return Error.InvalidKey;
         const e = Fe.fromBytes(n, e_bytes, .big) catch return Error.InvalidKey;
         return .{ .n = n, .e = e, .byte_len = n_bytes.len };
     }
@@ -50,6 +70,7 @@ pub const PrivateKey = struct {
 
     pub fn fromBytes(n_bytes: []const u8, d_bytes: []const u8) !PrivateKey {
         const n = FfModulus.fromBytes(n_bytes, .big) catch return Error.InvalidKey;
+        if (n.bits() < min_bits) return Error.InvalidKey;
         const d = Fe.fromBytes(n, d_bytes, .big) catch return Error.InvalidKey;
         return .{ .n = n, .d = d, .byte_len = n_bytes.len };
     }
@@ -285,9 +306,10 @@ pub fn oaepEncrypt(comptime Hash: type, key: PublicKey, io: std.Io, message: []c
 
 /// RSAES-OAEP decryption (RFC 8017 SS7.1.2). Returns the plaintext slice (a prefix of `out_buf`).
 ///
-/// Note: this implementation is correctness-focused; it has not been hardened against
-/// Manger-style timing oracles on the padding check (a known gap for a from-scratch
-/// OAEP implementation - tracked, not yet addressed).
+/// Hardened against Manger-style padding oracles: the three distinguishable failure
+/// conditions (the leading `Y != 0` byte, the lHash mismatch, and the 0x01 separator
+/// scan) are folded into a single `bad` accumulator and checked exactly once, with no
+/// data-dependent early exit, so a padding fault is indistinguishable across causes.
 pub fn oaepDecrypt(comptime Hash: type, key: PrivateKey, ciphertext: []const u8, out_buf: []u8) ![]u8 {
     const k = key.byte_len;
     const h_len = Hash.digest_length;
@@ -297,7 +319,6 @@ pub fn oaepDecrypt(comptime Hash: type, key: PrivateKey, ciphertext: []const u8,
     const em = em_buf[0..k];
     key.rawOp(ciphertext, em) catch return Error.DecryptionFailed;
 
-    if (em[0] != 0x00) return Error.DecryptionFailed;
     const seed_masked = em[1 .. 1 + h_len];
     const db_masked = em[1 + h_len .. k];
     const db_len = db_masked.len;
@@ -314,17 +335,69 @@ pub fn oaepDecrypt(comptime Hash: type, key: PrivateKey, ciphertext: []const u8,
 
     var l_hash: [Hash.digest_length]u8 = undefined;
     Hash.hash("", &l_hash, .{});
-    if (!constTimeEqlSlice(db[0..h_len], &l_hash)) return Error.DecryptionFailed;
 
+    var bad: u8 = 0;
+    // Y (the leading EM octet) must be 0x00.
+    bad |= @intFromBool(em[0] != 0x00);
+    // The first h_len bytes of DB must equal Hash(""); compare without early exit.
+    var lhash_diff: u8 = 0;
+    for (db[0..h_len], &l_hash) |x, y| lhash_diff |= x ^ y;
+    bad |= @intFromBool(lhash_diff != 0);
+
+    // Scan DB after lHash for `00* 01 message`, in constant time: every byte before the
+    // separator must be zero, exactly one 0x01 separator must exist, and we record the
+    // message start without branching on the (secret) separator position.
+    var looking: u8 = 1; // 1 while still in the leading-zero run
+    var found_one: u8 = 0;
+    var msg_index: usize = db_len; // stays past-end (empty) if no separator is found
     var i: usize = h_len;
-    while (i < db_len and db[i] == 0) i += 1;
-    if (i == db_len or db[i] != 0x01) return Error.DecryptionFailed;
-    const msg = db[i + 1 .. db_len];
+    while (i < db_len) : (i += 1) {
+        const is_one: u8 = @intFromBool(db[i] == 0x01);
+        const is_zero: u8 = @intFromBool(db[i] == 0x00);
+        const at_sep = looking & is_one; // 1 only at the first separator
+        const mask: usize = @as(usize, 0) -% @as(usize, at_sep); // 0 or all-ones
+        msg_index = (msg_index & ~mask) | ((i + 1) & mask);
+        found_one |= at_sep;
+        // A non-zero, non-separator byte within the leading run is a padding error.
+        bad |= looking & (is_zero ^ 1) & (is_one ^ 1);
+        looking &= is_one ^ 1; // stop looking once the separator is seen
+    }
+    bad |= found_one ^ 1; // no separator anywhere
+
+    if (bad != 0) return Error.DecryptionFailed;
+
+    const msg = db[msg_index..db_len];
     if (msg.len > out_buf.len) return Error.InvalidLength;
     @memcpy(out_buf[0..msg.len], msg);
     return out_buf[0..msg.len];
 }
 
+
+test "public exponent validation rejects e in {0,1,2}" {
+    try std.testing.expect(validPublicExponent(&[_]u8{ 0x01, 0x00, 0x01 })); // 65537
+    try std.testing.expect(validPublicExponent(&[_]u8{0x03})); // 3
+    try std.testing.expect(validPublicExponent(&[_]u8{ 0x00, 0x01, 0x00, 0x01 })); // 65537 w/ leading zero
+    try std.testing.expect(!validPublicExponent(&[_]u8{0x01})); // 1 (identity)
+    try std.testing.expect(!validPublicExponent(&[_]u8{ 0x00, 0x01 })); // 1 w/ leading zero
+    try std.testing.expect(!validPublicExponent(&[_]u8{0x02})); // 2 (even)
+    try std.testing.expect(!validPublicExponent(&[_]u8{0x00})); // 0
+}
+
+test "fromBytes rejects weak keys (small modulus, bad exponent)" {
+    // 1024-bit modulus (all 0xFF -> odd, top bit set) is below the 2048-bit floor.
+    var small_n: [128]u8 = undefined;
+    @memset(&small_n, 0xFF);
+    try std.testing.expectError(Error.InvalidKey, PublicKey.fromBytes(&small_n, &[_]u8{ 0x01, 0x00, 0x01 }));
+    try std.testing.expectError(Error.InvalidKey, PrivateKey.fromBytes(&small_n, &small_n));
+
+    // 2048-bit modulus but e = 1 (identity exponent -> trivially forgeable).
+    var n: [256]u8 = undefined;
+    @memset(&n, 0xFF);
+    try std.testing.expectError(Error.InvalidKey, PublicKey.fromBytes(&n, &[_]u8{0x01}));
+
+    // Same modulus with a standard exponent is accepted.
+    _ = try PublicKey.fromBytes(&n, &[_]u8{ 0x01, 0x00, 0x01 });
+}
 
 test "PSS self round trip (own sign + own verify)" {
     const allocator = std.testing.allocator;
@@ -353,4 +426,41 @@ test "PSS self round trip (own sign + own verify)" {
     var sig: [256]u8 = undefined;
     try pssSign(std.crypto.hash.sha2.Sha256, priv_key, std.testing.io, message, &sig);
     try pssVerify(std.crypto.hash.sha2.Sha256, pub_key, message, &sig);
+}
+
+test "OAEP self round trip and constant-time reject of corrupted ciphertext" {
+    const allocator = std.testing.allocator;
+    const fixtures_json = @import("testdata").rsa_json;
+    const Fixture = struct { publicJwk: struct { n: []const u8, e: []const u8 }, privateJwk: struct { n: []const u8, d: []const u8 } };
+    const Fixtures = struct { sig: struct { PS256: Fixture } };
+    const parsed = try std.json.parseFromSlice(Fixtures, allocator, fixtures_json, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    const fx = parsed.value.sig.PS256;
+
+    const std_b64 = std.base64.url_safe_no_pad;
+    var n_buf: [1024]u8 = undefined;
+    var e_buf: [16]u8 = undefined;
+    var d_buf: [1024]u8 = undefined;
+    const n_len = try std_b64.Decoder.calcSizeForSlice(fx.publicJwk.n);
+    try std_b64.Decoder.decode(n_buf[0..n_len], fx.publicJwk.n);
+    const e_len = try std_b64.Decoder.calcSizeForSlice(fx.publicJwk.e);
+    try std_b64.Decoder.decode(e_buf[0..e_len], fx.publicJwk.e);
+    const d_len = try std_b64.Decoder.calcSizeForSlice(fx.privateJwk.d);
+    try std_b64.Decoder.decode(d_buf[0..d_len], fx.privateJwk.d);
+
+    const pub_key = try PublicKey.fromBytes(n_buf[0..n_len], e_buf[0..e_len]);
+    const priv_key = try PrivateKey.fromBytes(n_buf[0..n_len], d_buf[0..d_len]);
+
+    const Hash = std.crypto.hash.sha2.Sha256;
+    const message = "a-32-byte-content-encryption-key";
+    var ct: [256]u8 = undefined;
+    try oaepEncrypt(Hash, pub_key, std.testing.io, message, &ct);
+
+    var out: [256]u8 = undefined;
+    const pt = try oaepDecrypt(Hash, priv_key, &ct, &out);
+    try std.testing.expectEqualStrings(message, pt);
+
+    // A single flipped ciphertext byte must fail padding validation, not decode garbage.
+    ct[100] ^= 0xFF;
+    try std.testing.expectError(Error.DecryptionFailed, oaepDecrypt(Hash, priv_key, &ct, &out));
 }

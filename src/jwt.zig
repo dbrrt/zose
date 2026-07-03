@@ -4,12 +4,13 @@ const jwa = @import("jwa.zig");
 const jwk = @import("jwk.zig");
 const errors = @import("errors.zig");
 
-/// Registered JWT claims (RFC 7519 SS4.1). `aud` is modeled as a single string -
-/// the multi-value array form is a later addition, tracked as a gap.
+/// Registered JWT claims (RFC 7519 SS4.1). `aud` is a `std.json.Value` because RFC 7519
+/// §4.1.3 permits it to be either a single case-sensitive string or an array of strings;
+/// use `hasAudience` to test membership without caring which form the token used.
 pub const Claims = struct {
     iss: ?[]const u8 = null,
     sub: ?[]const u8 = null,
-    aud: ?[]const u8 = null,
+    aud: ?std.json.Value = null,
     exp: ?i64 = null,
     nbf: ?i64 = null,
     iat: ?i64 = null,
@@ -17,6 +18,22 @@ pub const Claims = struct {
 
     pub fn parse(allocator: std.mem.Allocator, payload_json: []const u8) !std.json.Parsed(Claims) {
         return std.json.parseFromSlice(Claims, allocator, payload_json, .{ .ignore_unknown_fields = true });
+    }
+
+    /// True if `want` is the token's `aud`, or one of its members when `aud` is an array.
+    /// Absent `aud`, or non-string values, never match.
+    pub fn hasAudience(self: Claims, want: []const u8) bool {
+        const aud = self.aud orelse return false;
+        return switch (aud) {
+            .string => |s| std.mem.eql(u8, s, want),
+            .array => |arr| {
+                for (arr.items) |item| {
+                    if (item == .string and std.mem.eql(u8, item.string, want)) return true;
+                }
+                return false;
+            },
+            else => false,
+        };
     }
 };
 
@@ -45,7 +62,7 @@ pub fn validateClaims(claims: Claims, opts: ValidateOptions) errors.JWTError!voi
         if (claims.sub == null or !std.mem.eql(u8, claims.sub.?, sub)) return errors.JWTError.JWTClaimValidationFailed;
     }
     if (opts.required_aud) |aud| {
-        if (claims.aud == null or !std.mem.eql(u8, claims.aud.?, aud)) return errors.JWTError.JWTClaimValidationFailed;
+        if (!claims.hasAudience(aud)) return errors.JWTError.JWTClaimValidationFailed;
     }
     if (opts.max_age_seconds) |max_age| {
         const iat = claims.iat orelse return errors.JWTError.JWTClaimValidationFailed;
@@ -211,6 +228,25 @@ test "wrong audience/issuer/subject fails claim validation" {
     try std.testing.expectError(
         errors.JWTError.JWTClaimValidationFailed,
         verifyHmac(allocator, .HS256, key, token, .{ .now = 0, .required_iss = "someone-else" }),
+    );
+}
+
+test "aud as an array matches any member (RFC 7519 §4.1.3)" {
+    const allocator = std.testing.allocator;
+    const key = "jwt-test-secret";
+    const token = try signHmac(allocator, .HS256, key, "{\"aud\":[\"svc-a\",\"svc-b\"]}");
+    defer allocator.free(token);
+
+    // Matches a member of the array.
+    var ok = try verifyHmac(allocator, .HS256, key, token, .{ .now = 0, .required_aud = "svc-b" });
+    defer ok.deinit(allocator);
+    try std.testing.expect(ok.claims().hasAudience("svc-a"));
+    try std.testing.expect(!ok.claims().hasAudience("svc-c"));
+
+    // A non-member audience is rejected.
+    try std.testing.expectError(
+        errors.JWTError.JWTClaimValidationFailed,
+        verifyHmac(allocator, .HS256, key, token, .{ .now = 0, .required_aud = "svc-c" }),
     );
 }
 

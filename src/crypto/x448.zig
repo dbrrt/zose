@@ -10,6 +10,14 @@ const inverseModP = ed448.inverseModP;
 
 pub const field_len = 56;
 
+pub const Error = error{
+    /// The peer's u-coordinate was not a canonical field element (u >= p).
+    NonCanonicalInput,
+    /// The computed shared secret was all-zero, i.e. the peer supplied a low-order
+    /// point. RFC 7748 §6.1 requires aborting rather than using a predictable secret.
+    IdentityElement,
+};
+
 /// a24 = (A-2)/4 where A=156326 is the Montgomery curve coefficient (RFC 7748 SS5).
 const a24: u32 = 39081;
 
@@ -23,13 +31,15 @@ fn clampScalar(k_in: [field_len]u8) [field_len]u8 {
 /// RFC 7748 SS5 Montgomery ladder. `u_bytes`/`k_bytes` and the result are little-endian,
 /// matching RFC 7748's encoding. NOT constant-time (see ed448.zig's module doc - same
 /// disclosed limitation applies to all curves in this project built on std.crypto.ff).
-pub fn scalarmult(k_bytes: [field_len]u8, u_bytes: [field_len]u8) [field_len]u8 {
+pub fn scalarmult(k_bytes: [field_len]u8, u_bytes: [field_len]u8) Error![field_len]u8 {
     const m = fieldModulus();
     const k = clampScalar(k_bytes);
 
     var u_be: [field_len]u8 = undefined;
     for (0..field_len) |i| u_be[i] = u_bytes[field_len - 1 - i];
-    const x1 = Fe.fromBytes(m, &u_be, .big) catch m.zero;
+    // A non-canonical u (>= p) is rejected rather than silently coerced to zero, which
+    // would otherwise produce a degenerate all-zero shared secret (RFC 7748 §5).
+    const x1 = Fe.fromBytes(m, &u_be, .big) catch return Error.NonCanonicalInput;
 
     var x2 = m.one();
     var z2 = m.zero;
@@ -74,6 +84,13 @@ pub fn scalarmult(k_bytes: [field_len]u8, u_bytes: [field_len]u8) [field_len]u8 
     result.toBytes(&result_be, .big) catch unreachable;
     var out: [field_len]u8 = undefined;
     for (0..field_len) |i| out[i] = result_be[field_len - 1 - i];
+
+    // RFC 7748 §6.1: abort if the shared secret is all-zero (peer sent a low-order
+    // point). Fold all bytes together so the check itself is value-independent.
+    var acc: u8 = 0;
+    for (out) |b| acc |= b;
+    if (acc == 0) return Error.IdentityElement;
+
     return out;
 }
 
@@ -85,7 +102,9 @@ pub fn basePointBytes() [field_len]u8 {
 }
 
 pub fn publicKeyFromScalar(k_bytes: [field_len]u8) [field_len]u8 {
-    return scalarmult(k_bytes, basePointBytes());
+    // The base point (u=5) is canonical and full-order, so neither error is reachable
+    // for a fixed valid generator regardless of the scalar.
+    return scalarmult(k_bytes, basePointBytes()) catch unreachable;
 }
 
 test "different scalars produce different public keys" {
@@ -106,9 +125,17 @@ test "DH agreement: both sides compute the same shared secret" {
     const alice_pub = publicKeyFromScalar(alice_priv);
     const bob_pub = publicKeyFromScalar(bob_priv);
 
-    const shared_a = scalarmult(alice_priv, bob_pub);
-    const shared_b = scalarmult(bob_priv, alice_pub);
+    const shared_a = try scalarmult(alice_priv, bob_pub);
+    const shared_b = try scalarmult(bob_priv, alice_pub);
     try std.testing.expectEqualSlices(u8, &shared_a, &shared_b);
+}
+
+test "low-order u=0 is rejected as identity element" {
+    // u = 0 is a low-order point; the ladder yields an all-zero secret, which RFC 7748
+    // requires us to reject rather than return.
+    const priv = [_]u8{0x33} ** field_len;
+    const zero_u = [_]u8{0} ** field_len;
+    try std.testing.expectError(Error.IdentityElement, scalarmult(priv, zero_u));
 }
 
 test "cross-validate against a real X448 key pair from node:crypto" {

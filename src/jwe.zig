@@ -191,7 +191,7 @@ fn assembleCompact(
         const mac_key_len = comptime cekLen(enc) / 2;
         const mac_key = cek[0..mac_key_len];
         const enc_key = cek[mac_key_len..][0..mac_key_len].*;
-        aes_cbc.encrypt(CbcBlockCipher(enc), enc_key, iv, plaintext, ciphertext);
+        try aes_cbc.encrypt(CbcBlockCipher(enc), enc_key, iv, plaintext, ciphertext);
         tag = cbcHmacTag(enc, mac_key, header_b64, iv, ciphertext);
     } else {
         const Scheme = GcmScheme(enc);
@@ -515,7 +515,10 @@ pub fn decryptCompactPbes2(
     defer parts.deinit(allocator);
     const p2s_b64 = parts.header.value.p2s orelse return errors.JWEError.JWEInvalid;
     const p2c = parts.header.value.p2c orelse return errors.JWEError.JWEInvalid;
-    if (p2c == 0 or p2c > 10_000_000) return errors.JWEError.JWEInvalid; // sanity bound against DoS via a malicious huge iteration count
+    // Bound the iteration count on both ends: an absurdly large p2c is a DoS vector, and
+    // a suspiciously small one is a weak-KDF downgrade. No real producer uses < 1000
+    // (RFC 7518 §4.8's own example uses 4096; jose defaults far higher).
+    if (p2c < 1000 or p2c > 10_000_000) return errors.JWEError.JWEInvalid;
 
     const p2s = base64url.decodeAlloc(allocator, p2s_b64) catch return errors.JWEError.JWEInvalid;
     defer allocator.free(p2s);
@@ -583,7 +586,7 @@ fn sharedSecretAlloc(allocator: std.mem.Allocator, curve: EcdhCurve, d_bytes: []
             const peer_x = try jwk.okpPublicKeyBytes(x448.field_len, peer_jwk);
             var d: [x448.field_len]u8 = undefined;
             @memcpy(&d, d_bytes);
-            const z = x448.scalarmult(d, peer_x);
+            const z = x448.scalarmult(d, peer_x) catch return errors.JWEError.JWEInvalid;
             break :blk allocator.dupe(u8, &z);
         },
     };
@@ -637,6 +640,15 @@ fn algIdForDirectAgreement(comptime enc: jwa.ContentEncryptionAlg) []const u8 {
     return @tagName(enc);
 }
 
+/// Decodes an optional base64url JWE header field into an owned slice, returning an
+/// empty (still owned, freeable) slice when the field is absent. Used for the ECDH-ES
+/// "apu"/"apv" values, which are base64url-encoded in the header but must be fed to the
+/// Concat KDF in their raw decoded form (RFC 7518 §4.6.2).
+fn decodeOptionalHeaderB64(allocator: std.mem.Allocator, maybe_b64: ?[]const u8) ![]u8 {
+    const b64 = maybe_b64 orelse return allocator.alloc(u8, 0);
+    return base64url.decodeAlloc(allocator, b64) catch return errors.JWEError.JWEInvalid;
+}
+
 /// JWE with alg=ECDH-ES (direct key agreement, no key wrap): the CEK is derived
 /// directly from the ECDH shared secret via Concat KDF.
 pub fn encryptCompactEcdhEs(
@@ -687,9 +699,16 @@ pub fn decryptCompactEcdhEs(
     const z = try sharedSecretAlloc(allocator, curve, recipient_private_scalar, epk);
     defer allocator.free(z);
 
+    const apu = try decodeOptionalHeaderB64(allocator, parts.header.value.apu);
+    defer allocator.free(apu);
+    const apv = try decodeOptionalHeaderB64(allocator, parts.header.value.apv);
+    defer allocator.free(apv);
+
     var cek: [cekLen(enc)]u8 = undefined;
     try concat_kdf.deriveKey(allocator, z, .{
         .algorithm_id = algIdForDirectAgreement(enc),
+        .party_u_info = apu,
+        .party_v_info = apv,
         .key_data_len_bits = @intCast(cekLen(enc) * 8),
     }, &cek);
 
@@ -769,9 +788,16 @@ pub fn decryptCompactEcdhEsKw(
     const z = try sharedSecretAlloc(allocator, curve, recipient_private_scalar, epk);
     defer allocator.free(z);
 
+    const apu = try decodeOptionalHeaderB64(allocator, parts.header.value.apu);
+    defer allocator.free(apu);
+    const apv = try decodeOptionalHeaderB64(allocator, parts.header.value.apv);
+    defer allocator.free(apv);
+
     var kek: [KwBlockCipher(kw_alg).key_bits / 8]u8 = undefined;
     try concat_kdf.deriveKey(allocator, z, .{
         .algorithm_id = ecdhEsKwAlgorithmId(kw_alg),
+        .party_u_info = apu,
+        .party_v_info = apv,
         .key_data_len_bits = kwKekLenBits(kw_alg),
     }, &kek);
 
@@ -1069,6 +1095,56 @@ test "ECDH-ES+A128KW (P-384) + A128GCM round trip" {
 
 test "ECDH-ES+A256KW (X25519) + A256GCM round trip" {
     try ecdhEsKwRoundTrip(.A256GCM, .@"A256KW", .X25519);
+}
+
+test "ECDH-ES folds apu/apv from the header into the KDF (RFC 7518 §4.6.2)" {
+    // Simulates a sender (like jose) that sets Agreement PartyU/PartyV info: the CEK is
+    // derived *with* apu/apv, so decryption succeeds only if we read them back from the
+    // header and feed them to Concat KDF. Before this was wired up, such a token would
+    // fail to decrypt (wrong CEK) — a real interop bug against other JOSE libraries.
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    const enc = jwa.ContentEncryptionAlg.A128GCM;
+
+    const recipient = try generateEphemeral(allocator, io, .P256);
+    defer allocator.free(recipient.d);
+    defer allocator.free(recipient.public_jwk_json);
+    const sender = try generateEphemeral(allocator, io, .P256);
+    defer allocator.free(sender.d);
+    defer allocator.free(sender.public_jwk_json);
+
+    const recipient_pub = try jwk.Jwk.parse(allocator, recipient.public_jwk_json);
+    defer recipient_pub.deinit();
+
+    const apu_raw = "Alice";
+    const apv_raw = "Bob";
+    const z = try sharedSecretAlloc(allocator, .P256, sender.d, recipient_pub.value);
+    defer allocator.free(z);
+    var cek: [cekLen(enc)]u8 = undefined;
+    try concat_kdf.deriveKey(allocator, z, .{
+        .algorithm_id = @tagName(enc),
+        .party_u_info = apu_raw,
+        .party_v_info = apv_raw,
+        .key_data_len_bits = @intCast(cekLen(enc) * 8),
+    }, &cek);
+
+    const apu_b64 = try base64url.encodeAlloc(allocator, apu_raw);
+    defer allocator.free(apu_b64);
+    const apv_b64 = try base64url.encodeAlloc(allocator, apv_raw);
+    defer allocator.free(apv_b64);
+    const header_json = try std.fmt.allocPrint(
+        allocator,
+        "{{\"alg\":\"ECDH-ES\",\"enc\":\"{s}\",\"epk\":{s},\"apu\":\"{s}\",\"apv\":\"{s}\"}}",
+        .{ @tagName(enc), sender.public_jwk_json, apu_b64, apv_b64 },
+    );
+    defer allocator.free(header_json);
+
+    const jwe = try assembleCompact(allocator, enc, io, cek, header_json, "", "party-info message");
+    defer allocator.free(jwe);
+
+    const pt = try decryptCompactEcdhEs(allocator, enc, .P256, recipient.d, jwe);
+    defer allocator.free(pt);
+    try std.testing.expectEqualStrings("party-info message", pt);
 }
 
 const RsaEncFixture = struct {

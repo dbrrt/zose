@@ -18,8 +18,10 @@ pub fn paddedLen(plaintext_len: usize) usize {
 }
 
 /// Encrypts `plaintext` with PKCS#7 padding. `out` must be `paddedLen(plaintext.len)` bytes.
-pub fn encrypt(comptime BlockCipher: type, key: [BlockCipher.key_bits / 8]u8, iv: [block_len]u8, plaintext: []const u8, out: []u8) void {
-    std.debug.assert(out.len == paddedLen(plaintext.len));
+pub fn encrypt(comptime BlockCipher: type, key: [BlockCipher.key_bits / 8]u8, iv: [block_len]u8, plaintext: []const u8, out: []u8) error{BufferTooSmall}!void {
+    // Real runtime check (not `std.debug.assert`, which is compiled out in ReleaseFast):
+    // `out` must be exactly the padded length.
+    if (out.len != paddedLen(plaintext.len)) return error.BufferTooSmall;
     const ctx: EncCtx(BlockCipher) = BlockCipher.initEnc(key);
 
     const pad_len = out.len - plaintext.len;
@@ -44,7 +46,7 @@ pub fn encrypt(comptime BlockCipher: type, key: [BlockCipher.key_bits / 8]u8, iv
 /// `out` must be at least `ciphertext.len` bytes; returns the unpadded plaintext length.
 pub fn decrypt(comptime BlockCipher: type, key: [BlockCipher.key_bits / 8]u8, iv: [block_len]u8, ciphertext: []const u8, out: []u8) !usize {
     if (ciphertext.len == 0 or ciphertext.len % block_len != 0) return error.InvalidLength;
-    std.debug.assert(out.len >= ciphertext.len);
+    if (out.len < ciphertext.len) return error.BufferTooSmall;
     const ctx: DecCtx(BlockCipher) = BlockCipher.initDec(key);
 
     var prev: [block_len]u8 = iv;
@@ -61,13 +63,26 @@ pub fn decrypt(comptime BlockCipher: type, key: [BlockCipher.key_bits / 8]u8, iv
         prev = cipher_block;
     }
 
-    const pad_len = out[ciphertext.len - 1];
-    if (pad_len == 0 or pad_len > block_len) return error.InvalidPadding;
-    if (ciphertext.len < pad_len) return error.InvalidPadding;
-    for (out[ciphertext.len - pad_len .. ciphertext.len]) |b| {
-        if (b != pad_len) return error.InvalidPadding;
+    // Constant-time PKCS#7 padding validation. Even though the JWE/AEAD flow verifies the
+    // HMAC tag before calling this (so an attacker never reaches here with forged data),
+    // validating the padding without a data-dependent early exit keeps this function from
+    // being a padding oracle if it is ever used standalone. `bad` accumulates every fault
+    // and is only inspected once, at the end.
+    const total = ciphertext.len; // >= block_len (checked above: nonzero multiple of 16)
+    const last = out[total - 1];
+    var bad: u8 = 0;
+    bad |= @intFromBool(last == 0);
+    bad |= @intFromBool(last > block_len);
+    // Clamp to a valid index range so the scan below is in-bounds regardless of `last`.
+    const pad_len: usize = @min(@max(@as(usize, last), 1), block_len);
+    var i: usize = 0;
+    while (i < block_len) : (i += 1) {
+        const in_pad: u8 = @intFromBool(i < pad_len); // counting inward from the last byte
+        const b = out[total - 1 - i];
+        bad |= in_pad & @intFromBool(b != last);
     }
-    return ciphertext.len - pad_len;
+    if (bad != 0) return error.InvalidPadding;
+    return total - pad_len;
 }
 
 test "AES-128-CBC encrypt/decrypt round trip with PKCS7 padding" {
@@ -76,7 +91,7 @@ test "AES-128-CBC encrypt/decrypt round trip with PKCS7 padding" {
     const plaintext = "exactly16bytes!!"; // 16 bytes - full extra padding block expected
 
     var ciphertext: [paddedLen(plaintext.len)]u8 = undefined;
-    encrypt(std.crypto.core.aes.Aes128, key, iv, plaintext, &ciphertext);
+    try encrypt(std.crypto.core.aes.Aes128, key, iv, plaintext, &ciphertext);
     try std.testing.expectEqual(@as(usize, 32), ciphertext.len);
 
     var out: [32]u8 = undefined;
@@ -90,7 +105,7 @@ test "AES-256-CBC encrypt/decrypt round trip, non-block-aligned plaintext" {
     const plaintext = "hello, this is a non-aligned message for cbc!";
 
     var ciphertext: [paddedLen(plaintext.len)]u8 = undefined;
-    encrypt(std.crypto.core.aes.Aes256, key, iv, plaintext, &ciphertext);
+    try encrypt(std.crypto.core.aes.Aes256, key, iv, plaintext, &ciphertext);
 
     var out: [paddedLen(plaintext.len)]u8 = undefined;
     const len = try decrypt(std.crypto.core.aes.Aes256, key, iv, &ciphertext, &out);
@@ -103,7 +118,7 @@ test "decrypt rejects invalid padding" {
     const plaintext = "some message";
 
     var ciphertext: [paddedLen(plaintext.len)]u8 = undefined;
-    encrypt(std.crypto.core.aes.Aes128, key, iv, plaintext, &ciphertext);
+    try encrypt(std.crypto.core.aes.Aes128, key, iv, plaintext, &ciphertext);
     ciphertext[ciphertext.len - 1] ^= 0xFF; // corrupt last block, breaks padding after decrypt
 
     var out: [paddedLen(plaintext.len)]u8 = undefined;

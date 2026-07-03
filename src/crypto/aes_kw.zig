@@ -20,7 +20,7 @@ const max_blocks = 8;
 /// `out` must be `plaintext.len + 8` bytes.
 pub fn wrap(comptime BlockCipher: type, kek: [BlockCipher.key_bits / 8]u8, plaintext: []const u8, out: []u8) !void {
     if (plaintext.len % 8 != 0 or plaintext.len < 16 or plaintext.len > max_blocks * 8) return error.InvalidKeySize;
-    std.debug.assert(out.len == plaintext.len + 8);
+    if (out.len != plaintext.len + 8) return error.InvalidKeySize;
 
     const n = plaintext.len / 8;
     const ctx: EncCtx(BlockCipher) = BlockCipher.initEnc(kek);
@@ -50,7 +50,7 @@ pub fn wrap(comptime BlockCipher: type, kek: [BlockCipher.key_bits / 8]u8, plain
 /// Returns error.AuthenticationFailed if the integrity check (against the default IV) fails.
 pub fn unwrap(comptime BlockCipher: type, kek: [BlockCipher.key_bits / 8]u8, ciphertext: []const u8, out: []u8) !void {
     if (ciphertext.len % 8 != 0 or ciphertext.len < 24 or ciphertext.len > (max_blocks + 1) * 8) return error.InvalidKeySize;
-    std.debug.assert(out.len == ciphertext.len - 8);
+    if (out.len != ciphertext.len - 8) return error.InvalidKeySize;
 
     const n = out.len / 8;
     const ctx: DecCtx(BlockCipher) = BlockCipher.initDec(kek);
