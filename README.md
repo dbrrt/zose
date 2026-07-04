@@ -95,9 +95,20 @@ const claims = verified.claims();
 std.debug.print("sub = {s}\n", .{claims.sub.?});
 ```
 
-`exp`/`nbf`/`iat` (via `max_age_seconds`) and `iss`/`sub`/`aud` are validated against the
-caller-supplied `now` — there is no hidden clock, which keeps verification deterministic
-and testable. `aud` accepts both the string and array forms; use `claims.hasAudience(x)`.
+All checks are validated against the caller-supplied `now` — there is no hidden clock,
+which keeps verification deterministic and testable. The full set of `ValidateOptions`:
+
+| Option | Checks |
+|--------|--------|
+| `required_iss` / `required_sub` / `required_aud` | `iss` / `sub` / `aud` equality |
+| `required_jti` | `jti` equality |
+| `required_typ` | JOSE header `typ` (media-type comparison: case-insensitive, optional `application/` prefix) |
+| `require_iat` | `iat` must be present |
+| `max_age_seconds` | rejects tokens older than the given age (uses `iat`) |
+| `clock_tolerance_seconds` | leeway applied to `exp` / `nbf` / `iat` |
+
+`exp`, `nbf`, and a future-dated `iat` are always enforced when present. `aud` accepts both
+the string and array forms; use `claims.hasAudience(x)`.
 
 ### JWT — asymmetric
 
@@ -111,6 +122,12 @@ const token = try zose.jwt.signEc(allocator, .ES256, jwk.value, claims_json);
 var v = try zose.jwt.verifyEc(allocator, .ES256, pub_jwk.value, token, .{ .now = now });
 defer v.deinit(allocator);
 ```
+
+The remaining JOSE signature algorithms have matching JWT entry points:
+`signRsa` / `verifyRsa` for `RS256/384/512` and `PS256/384/512` (both take a `std.Io` for
+signing), `signEs512` / `verifyEs512` for `ES512` (P-521, also takes a `std.Io`),
+`signEdDsa` / `verifyEdDsa`, and `signUnsecured` / `decodeUnsecured` for the explicit
+`none` opt-in.
 
 ### JWE — direct encryption
 
