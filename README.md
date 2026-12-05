@@ -203,4 +203,4 @@ Report a security issue privately rather than opening a public issue.
 
 ## License
 
-The repository does not include a license file.
+[MIT](LICENSE)
